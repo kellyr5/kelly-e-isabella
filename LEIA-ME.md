@@ -44,3 +44,12 @@ Abra pelo ícone, entre com a sua conta e escolha quem está usando.
 - O mapa usa imagens do OpenStreetMap, que recebe a região que está na tela, mas não quem vocês são.
 - **Cópia de tudo:** em Ajustes. O arquivo não tem senha.
 - Apagar é definitivo. Guarde os documentos originais em outro lugar também.
+
+## Chat
+
+- Código em `chat.js`; tabela, permissões e aviso de mensagem em `nuvem/3-chat.sql` (rodar depois do `2-avisos-e-mapa.sql`).
+- As mensagens ficam no Supabase, sem criptografia de ponta a ponta. Cada uma só apaga as próprias.
+
+## OwnTracks não abre pelo link
+
+Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue **Allow external configuration** nas configurações do OwnTracks, importe e desligue de novo.

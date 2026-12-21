@@ -104,3 +104,26 @@ a.botao{display:grid;place-items:center;text-decoration:none}
 .credito{position:absolute;right:0;bottom:0;background:#ffffffd9;font-size:11px;padding:2px 6px;color:#333;text-decoration:none;border-radius:6px 0 0}
 .rota{color:var(--kelly);font-weight:600;padding:12px 4px;text-decoration:none}
 .campo>span{color:inherit}
+
+.topo-direita{display:flex;align-items:center;gap:6px}
+#abrir-chat{position:relative;width:44px;height:44px;display:grid;place-items:center}
+#selo{position:absolute;top:3px;right:1px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#d6335c;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.sem-abas #abrir-chat{display:none}
+.no-chat #abas{display:none}
+.no-chat #tela{padding:0;max-width:620px}
+.chat{display:flex;flex-direction:column;height:calc(var(--altura,100dvh) - 60px - env(safe-area-inset-top))}
+.chat-topo{display:flex;align-items:center;background:#fff;border-bottom:1px solid var(--linha);padding:2px 6px}
+.chat-topo h2{font-size:17px;margin:0}
+#msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px;display:flex;flex-direction:column;gap:5px}
+#msgs>:first-child{margin-top:auto}
+.dia-chat{align-self:center;font-size:12.5px;color:var(--suave);margin:10px 0 4px}
+.msg{align-self:flex-start;max-width:82%;background:#fff;border-radius:16px 16px 16px 5px;padding:8px 12px 6px}
+.msg span{white-space:pre-wrap;overflow-wrap:anywhere}.msg a{color:inherit}
+.msg small{display:block;text-align:right;font-size:11.5px;color:var(--suave)}
+.msg small button{text-decoration:underline;padding:4px 0 4px 6px}
+.msg.minha{align-self:flex-end;color:#fff;border-radius:16px 16px 5px 16px}.msg.minha small{color:#ffffffe0}
+.msg.minha.kelly{background:var(--kelly)}.msg.minha.isabella{background:var(--isabella)}
+.escrever{display:flex;gap:8px;align-items:flex-end;background:#fff;border-top:1px solid var(--linha);padding:8px 10px calc(env(safe-area-inset-bottom) + 8px)}
+.escrever textarea{flex:1;min-width:0;resize:none;font-size:16px;border:1px solid #d3d1d9;border-radius:20px;padding:10px 14px;min-height:44px;max-height:120px}
+.passos{margin:4px 0;padding-left:22px;font-size:15px}.passos li{margin:6px 0}
+details{margin-top:12px}summary{min-height:44px;display:flex;align-items:center;color:var(--kelly);font-weight:600;cursor:pointer}

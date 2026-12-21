@@ -157,6 +157,7 @@ async function copiaDeTudo(progresso) {
     'MERCADO\r\n' + por('compra', c => `${c.comprado ? '[x]' : '[ ]'} ${c.nome}${c.qtd ? ' (' + c.qtd + ')' : ''}`, 'criado'),
     'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
   arquivos.push(['dados.json', txt(JSON.stringify(Object.values(itens).filter(i => !i.apagado).map(({ id, tipo, dados }) => ({ id, tipo, dados })), null, 1))]);
+  if (NUVEM) { progresso('Conversa…'); try { arquivos.push(['conversa.txt', txt(await todaConversa())]); } catch (e) { console.warn(e); faltou.push('conversa do chat'); } }
   const docs = lista('documento');
   for (const [k, i] of docs.entries()) {
     progresso(`Documento ${k + 1} de ${docs.length}…`);
@@ -180,10 +181,15 @@ Object.assign(ACOES, {
     b.disabled = true;
     try {
       const modo = +$('input[name=modo]:checked', folha).value, senha = await rpc('rastreio_ligar');
-      if ($('#conectar')) $('#conectar').innerHTML = `<a class="botao" href="${esc(linkOwnTracks(senha, modo))}">Abrir no OwnTracks</a><p class="dica">Toque acima com o OwnTracks já instalado e confirme a importação. Depois toque no botão de enviar a localização dentro dele.</p>`;
+      if ($('#conectar')) $('#conectar').innerHTML = `<p class="dica">O OwnTracks vem com a configuração por link bloqueada. Libere uma vez:</p>
+        <ol class="passos"><li>Abra o OwnTracks e aceite as permissões.</li><li>${ehIphone ? 'Toque no (i) no canto e entre em <b>Settings</b> (Ajustes).' : 'No menu ☰, entre em <b>Preferences</b> (Preferências) e depois em <b>Advanced</b> (Avançado).'}</li><li>Ligue <b>Allow external configuration</b> e confirme em <b>Enable</b>.</li><li>Volte aqui e toque no botão abaixo.</li></ol>
+        <a class="botao" href="${esc(linkOwnTracks(senha, modo))}">Abrir no OwnTracks</a><p class="dica">Confirme a importação e toque em enviar a localização dentro dele. Depois, desligue de novo o <b>Allow external configuration</b>.</p>
+        <details><summary>Não abriu? Configure à mão</summary><p class="dica">No OwnTracks, em ${ehIphone ? 'Settings' : 'Preferences > Connection'}, escolha o modo <b>HTTP</b> e cole:</p>
+        ${[['Endereço (URL)', `${FUNCAO}/local`], ['Usuário (Username)', eu], ['Senha (Password)', senha]].map(([n, t]) => `<button class="botao leve" data-acao="copiar-texto" data-t="${esc(t)}">Copiar ${n}</button>`).join('')}</details>`;
       buscarMapa();
     } catch (e) { console.warn(e); b.disabled = false; if ($('.erro', folha)) $('.erro', folha).textContent = 'Não consegui gerar. Verifique a internet.'; }
   },
+  'copiar-texto': async b => { try { await navigator.clipboard.writeText(b.dataset.t); avisar('Copiado.'); } catch { avisar('Não consegui copiar.'); } },
   'rastreio-off': async () => {
     if (!confirm('Desligar sua localização e apagar sua última posição?')) return;
     try { await rpc('rastreio_desligar'); await buscarMapa(); avisar('Localização desligada. Você já pode apagar o OwnTracks.'); } catch { avisar('Não consegui desligar. Verifique a internet.'); }
@@ -223,8 +229,8 @@ Object.assign(ACOES, {
 const painelCopia = () => '<p class="sub">Cópia de segurança</p><p class="dica">Um arquivo com tudo, inclusive os documentos. Ele não tem senha: guarde em lugar seguro.</p><div><button class="botao leve" data-acao="copia">Baixar cópia de tudo</button></div>';
 
 /* ---------- partida ---------- */
-const abaPedida = a => { if (a in ABAS && eu && !(NUVEM && !sessao)) irPara(a); };
+const abaPedida = a => { if (a in TELAS && eu && !(NUVEM && !sessao)) irPara(a); };
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.aba) { abaPedida(e.data.aba); sincronizar(); } });
-if (location.hash) { abaPedida(location.hash.slice(1)); history.replaceState(null, '', location.pathname); } else desenhar();
+if (location.hash && location.hash !== '#chat') { abaPedida(location.hash.slice(1)); history.replaceState(null, '', location.pathname); } else desenhar();
 setInterval(() => { if (v.aba === 'mapa' && !document.hidden) buscarMapa(); }, 15000);
 document.addEventListener('visibilitychange', () => { if (v.aba === 'mapa' && !document.hidden) buscarMapa(); });

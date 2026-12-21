@@ -1,86 +1,289 @@
 'use strict';
-/* Chat. Usa as funções do app.js e do extras.js. */
-DESENHOS.chat = '<path d="M4 5h16v11H10l-5 4v-4H4z"/>';
-let conversa = ler('conversa', []), aEnviar = ler('aEnviar', []), temMais = false, erroChat = false, chatOcupado = null;
-const PAGINA = 50, COLUNAS = 'select=id,de,texto,em';
-const naTela = () => v.aba === 'chat' && !document.hidden && !!$('#msgs');
+/* Chat com fotos, vídeos, áudios e arquivos. Usa as funções do app.js e do extras.js. */
+Object.assign(DESENHOS, {
+  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  clipe: '<path d="M20 11.500l-8.500 8.500a5 5 0 01-7-7L13 4.500a3.400 3.400 0 015 5L9.500 18a1.700 1.700 0 01-2.500-2.500L14.500 8"/>',
+  microfone: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+  enviar: '<path d="M4 12l16-8-5 16-3.500-6.500z"/>',
+  telefone: '<path d="M6 3h3l2 5-2.500 1.500a11 11 0 006 6L16 13l5 2v3a3 3 0 01-3 3A15 15 0 013 6a3 3 0 013-3z"/>',
+  video: '<rect x="3" y="6" width="12" height="12" rx="2.500"/><path d="M15 11l6-3.500v9L15 13z"/>',
+  tocar: '<path d="M8 5l11 7-11 7z"/>', pausar: '<path d="M8 5v14M16 5v14"/>',
+  camera: '<path d="M4 8h4l1.500-3h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
+  galeria: '<rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M5 17l4.500-5 3.500 3.500 2.500-2.500 4 4"/><circle cx="15" cy="9" r="1.300"/>',
+  lixeira: '<path d="M5 7h14M10 4h4M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/>',
+});
+let conversa = ler('conversa', []), aEnviar = ler('aEnviar', []), temMais = false, erroChat = false, chatOcupado = null, filaOcupada = null, comAnexo = true;
+const PAGINA = 50, LIMITE = 50 * 1024 * 1024;   // 50 MB por arquivo: limite do plano gratuito
+const colunas = () => 'select=id,de,texto,em' + (comAnexo ? ',anexo' : '');
+const outraPessoa = () => eu === 'kelly' ? 'isabella' : 'kelly';
+const noChat = () => v.aba === 'chat' && !!$('#msgs'), naTela = () => noChat() && !document.hidden;
 const hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const comLinks = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+const minSeg = s => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const tamanho = b => b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`;
+const ROTULO = { imagem: 'Foto', video: 'Vídeo', audio: 'Áudio', arquivo: 'Arquivo' };
 
-TELAS.chat = () => `<div class="chat"><div class="chat-topo"><button class="ico" data-aba="inicio" aria-label="Voltar">${ic('antes')}</button><h2>${NOMES[eu === 'kelly' ? 'isabella' : 'kelly']}</h2></div>
+TELAS.chat = () => `<div class="chat"><div class="chat-topo"><button class="ico" data-aba="inicio" aria-label="Voltar">${ic('antes')}</button><span class="av ${outraPessoa()}">${NOMES[outraPessoa()][0]}</span><h2>${NOMES[outraPessoa()]}</h2>
+    <button class="ico" data-acao="ligar-video" aria-label="Chamada de vídeo">${ic('video')}</button><button class="ico" data-acao="ligar-voz" aria-label="Chamada de voz">${ic('telefone')}</button><button class="ico" data-acao="menu-chat" aria-label="Opções da conversa">${ic('menu')}</button></div>
   <div id="msgs" role="log" aria-label="Mensagens"></div>
-  <form class="escrever" data-form="mensagem"><textarea id="texto" name="texto" rows="1" maxlength="2000" placeholder="Mensagem" aria-label="Mensagem"></textarea><button class="mais" aria-label="Enviar">${ic('depois')}</button></form></div>`;
+  <form class="escrever" data-form="mensagem"><button type="button" class="ico" data-acao="anexar" aria-label="Anexar">${ic('clipe')}</button><textarea id="texto" name="texto" rows="1" maxlength="2000" placeholder="Mensagem" aria-label="Mensagem"></textarea>
+    <span class="gravando" role="status">Gravando <b id="tempo-audio">0:00</b></span><button type="button" class="ico" id="descartar" data-acao="descartar-audio" aria-label="Descartar áudio">${ic('lixeira')}</button>
+    <button type="button" class="mais" id="gravar" data-acao="gravar" aria-label="Gravar áudio">${ic('microfone')}</button><button class="mais" id="enviar" aria-label="Enviar">${ic('enviar')}</button></form></div>`;
 const desenharComMapa = desenhar;
 desenhar = function () {
-  if (naTela() && sessao && eu) { pintarChat(); return; }   // não mexe no que está sendo digitado
+  if (noChat() && sessao && eu) { pintarChat(); return; }   // não mexe no que está sendo digitado ou gravado
+  descartarAudio(); tocador.pause();
   desenharComMapa();
-  const aberto = v.aba === 'chat' && !!$('#msgs');
-  document.body.classList.toggle('no-chat', aberto);
-  if (aberto) { pintarChat(true); buscarChat(); }
+  document.body.classList.toggle('no-chat', noChat());
+  if (noChat()) { usarFundo(); pintarChat(true); buscarChat(); }
   selo();
 };
+
+/* ---------- mensagens na tela ---------- */
+const urls = new Map();   // caminho do arquivo -> endereço local
+const mimeSeguro = a => /^(image|video|audio)\/[\w.+-]+$/.test(a.mime) && !/svg/i.test(a.mime) || a.mime === 'application/pdf' ? a.mime : 'application/octet-stream';
+async function midiaBlob(a) {
+  const guardado = (await arqLer(a.caminho))?.blob; if (guardado) return guardado;
+  const blob = new Blob([await (await nuvem(`/storage/v1/object/authenticated/documentos/${a.caminho}`)).arrayBuffer()], { type: mimeSeguro(a) });
+  await arqGravar(a.caminho, { blob }).catch(() => {});   // abre sem internet da próxima vez
+  return blob;
+}
+async function midiaUrl(a) { if (!urls.has(a.caminho)) { const b = await midiaBlob(a); if (!urls.has(a.caminho)) urls.set(a.caminho, URL.createObjectURL(b)); } return urls.get(a.caminho); }
+const observador = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return; observador.unobserve(e.target);
+  const m = acharMsg(e.target.dataset.foto); if (m) midiaUrl(m.anexo).then(u => { e.target.src = u; }).catch(() => { e.target.alt = 'Foto não carregou. Toque para tentar de novo.'; });
+}), { rootMargin: '300px' });
+const acharMsg = id => conversa.find(m => m.id === id) || aEnviar.find(m => m.id === id);
+function htmlAnexo(m) {
+  const a = m.anexo, id = esc(m.id); if (!a) return '';
+  if (a.tipo === 'audio') return `<div class="som" data-som="${id}"><button type="button" data-acao="tocar" data-id="${id}" aria-label="Ouvir áudio">${ic('tocar')}</button><span class="trilha"><i></i></span><small>${minSeg(a.dur)}</small></div>`;
+  if (a.tipo === 'arquivo') return `<button type="button" class="arquivo" data-acao="ver-midia" data-id="${id}">${ic('arquivo')}<span>${esc(a.nome || 'Arquivo')}<small>${tamanho(a.tam)}</small></span></button>`;
+  const w = +a.w || 4, h = +a.h || 3, prop = Math.max(.6, Math.min(1.9, w / h)), mini = /^data:image\/jpeg;base64,[\w+/=]+$/.test(a.mini || '') ? a.mini : '';
+  return `<button type="button" class="midia" style="aspect-ratio:${prop}" data-acao="ver-midia" data-id="${id}" aria-label="Abrir ${a.tipo === 'video' ? 'vídeo' : 'foto'}">${a.tipo === 'imagem' ? `<img alt="Foto" data-foto="${id}">` : `${mini ? `<img alt="" src="${mini}">` : ''}<span class="play">${ic('tocar')}</span><em>${minSeg(a.dur)} · ${tamanho(a.tam)}</em>`}</button>`;
+}
 function pintarChat(descer) {
   const el = $('#msgs'); if (!el) return;
-  const noFim = descer || el.scrollHeight - el.scrollTop - el.clientHeight < 80, altura = el.scrollHeight, topo = el.scrollTop; let dia = '';
-  const bolha = (m, pendente) => {
-    const d = iso(new Date(m.em)), sep = d === dia ? '' : `<p class="dia-chat">${d === hoje() ? 'Hoje' : d === somaDias(hoje(), -1) ? 'Ontem' : fmt(d, { day: 'numeric', month: 'long', year: 'numeric' })}</p>`; dia = d;
-    const minha = m.de === eu;
-    return `${sep}<div class="msg ${minha ? 'minha ' + eu : ''}"><span>${comLinks(m.texto)}</span><small>${pendente ? 'enviando…' : hm(m.em)}${minha && !pendente ? ` <button data-acao="apagar-msg" data-id="${esc(m.id)}" aria-label="Apagar mensagem">apagar</button>` : ''}</small></div>`;
-  };
-  el.innerHTML = (temMais ? '<button class="link" data-acao="mais-msgs">Ver anteriores</button>' : '') + conversa.map(m => bolha(m)).join('') + aEnviar.map(m => bolha(m, true)).join('')
-    + (!NUVEM ? '<p class="vazio">O chat precisa da nuvem ligada.</p>' : erroChat ? '<p class="vazio">Sem conexão com o chat. Tentando de novo…</p>' : conversa.length || aEnviar.length ? '' : '<p class="vazio">Mande a primeira mensagem 💜</p>');
-  el.scrollTop = noFim ? el.scrollHeight : descer === false ? topo + el.scrollHeight - altura : topo;
-  if (naTela() && conversa.length) { gravar('lido', conversa.at(-1).em); fecharAvisosChat(); selo(); }
+  const noFim = descer || el.scrollHeight - el.scrollTop - el.clientHeight < 80, altura = el.scrollHeight, topo = el.scrollTop, novos = []; let dia = '';
+  if (temMais) novos.push(['mais', '<button class="link" data-acao="mais-msgs">Ver anteriores</button>']);
+  const ids = new Set(conversa.map(m => m.id));
+  for (const m of [...conversa, ...aEnviar.filter(m => !ids.has(m.id))]) {
+    const d = iso(new Date(m.em)), pend = !ids.has(m.id) && !m.enviado, minha = m.de === eu, id = esc(m.id);
+    if (d !== dia) novos.push(['dia' + d, `<p class="dia-chat">${d === hoje() ? 'Hoje' : d === somaDias(hoje(), -1) ? 'Ontem' : fmt(d, { day: 'numeric', month: 'long', year: 'numeric' })}</p>`]);
+    dia = d;
+    const rodapeMsg = m.erro ? `não foi enviada <button data-acao="reenviar" data-id="${id}">tentar de novo</button> <button data-acao="descartar-msg" data-id="${id}">descartar</button>`
+      : pend ? 'enviando…' : hm(m.em) + (minha ? ` <button data-acao="apagar-msg" data-id="${id}" aria-label="Apagar mensagem">apagar</button>` : '');
+    novos.push([m.id, `<div class="msg ${minha ? 'minha ' + eu : ''} ${m.anexo ? 'com-anexo' : ''}">${htmlAnexo(m)}${m.texto ? `<span>${comLinks(m.texto)}</span>` : ''}<small>${rodapeMsg}</small></div>`]);
+  }
+  const recado = !NUVEM ? 'O chat precisa da nuvem ligada.' : erroChat ? 'Sem conexão com o chat. Tentando de novo…' : conversa.length || aEnviar.length ? '' : 'Mande a primeira mensagem 💜';
+  if (recado) novos.push(['recado', `<p class="vazio">${recado}</p>`]);
+  // só troca o que mudou, para não cortar um áudio tocando nem piscar as fotos
+  const antes = new Map([...el.children].map(n => [n.chave, n])); let aqui = el.firstElementChild;
+  for (const [chave, html] of novos) {
+    const n = antes.get(chave);
+    if (n && n.html === html && n.isConnected) { while (aqui && aqui !== n) { const x = aqui.nextElementSibling; aqui.remove(); aqui = x; } if (aqui === n) { aqui = n.nextElementSibling; continue; } }
+    const t = document.createElement('template'); t.innerHTML = html; const novo = t.content.firstElementChild; novo.chave = chave; novo.html = html;
+    el.insertBefore(novo, aqui);
+    const foto = novo.querySelector('[data-foto]');
+    if (foto) { const u = urls.get(acharMsg(foto.dataset.foto)?.anexo.caminho); if (u) foto.src = u; else observador.observe(foto); }
+  }
+  while (aqui) { const x = aqui.nextElementSibling; aqui.remove(); aqui = x; }
+  pintarSom();
+  const fim = noFim ? el.scrollHeight : descer === false ? topo + el.scrollHeight - altura : topo; if (el.scrollTop !== fim) el.scrollTop = fim;
+  if (naTela() && conversa.length) { gravar('lido', conversa.at(-1).em); fecharAvisos('chat'); selo(); }
 }
 function selo() {
   const lido = ler('lido', ''), n = eu ? conversa.filter(m => m.de !== eu && m.em > lido).length : 0, s = $('#selo');
   s.hidden = !n; s.textContent = n > 9 ? '9+' : n; $('#abrir-chat').setAttribute('aria-label', n ? `Chat, ${n} não lidas` : 'Chat');
 }
-async function fecharAvisosChat() { try { for (const n of await (await navigator.serviceWorker?.getRegistration())?.getNotifications({ tag: 'chat' }) || []) n.close(); } catch { /* sem suporte */ } }
+async function fecharAvisos(tag) { try { for (const n of await (await navigator.serviceWorker?.getRegistration())?.getNotifications({ tag }) || []) n.close(); } catch { /* sem suporte */ } }
+
+/* ---------- nuvem ---------- */
+function enviarFila() {
+  const proxima = () => aEnviar.find(m => !m.enviado && !m.erro);
+  if (!NUVEM || !sessao || !proxima()) return filaOcupada || Promise.resolve();
+  return filaOcupada ??= (async () => {
+    for (let m; (m = proxima());) {
+      try {
+        if (m.anexo) {
+          const a = await arqLer(m.anexo.caminho); if (!a) throw Object.assign(new Error('arquivo sumiu'), { status: 400 });
+          if (a.pendente) {
+            await nuvem(`/storage/v1/object/documentos/${m.anexo.caminho}`, { method: 'POST', headers: { 'Content-Type': mimeSeguro(m.anexo), 'x-upsert': 'true' }, body: a.blob });
+            await arqGravar(m.anexo.caminho, { blob: a.blob });
+          }
+        }
+        await nuvem('/rest/v1/mensagens?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: m.id, texto: m.texto, ...(m.anexo && { anexo: m.anexo }) }) });
+        m.enviado = true;
+      } catch (e) {
+        console.warn('envio', e); if (![400, 403, 413, 415].includes(e.status)) break;   // sem internet: tenta depois
+        m.erro = true; if (noChat()) pintarChat();
+      }
+      gravar('aEnviar', aEnviar);
+    }
+  })().finally(() => { filaOcupada = null; });
+}
 function buscarChat() {
   if (!NUVEM || !sessao) return Promise.resolve();
   return chatOcupado ??= (async () => {
     const antes = JSON.stringify([conversa, aEnviar, temMais, erroChat]);
     try {
-      while (aEnviar.length) {
-        const m = aEnviar[0];
-        await nuvem('/rest/v1/mensagens?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: m.id, texto: m.texto }) });
-        aEnviar = aEnviar.filter(x => x.id !== m.id); gravar('aEnviar', aEnviar);
-      }
-      const novas = (await (await nuvem(`/rest/v1/mensagens?${COLUNAS}&order=em.desc,id.desc&limit=${PAGINA}`)).json()).reverse();
+      const fila = enviarFila(); if (!aEnviar.some(m => m.anexo && !m.enviado && !m.erro)) await fila;   // um vídeo subindo não segura a conversa
+      const idas = new Set(aEnviar.filter(m => m.enviado).map(m => m.id));
+      const novas = (await (await nuvem(`/rest/v1/mensagens?${colunas()}&order=em.desc,id.desc&limit=${PAGINA}`)).json()).reverse();
       const velhas = novas.length === PAGINA ? conversa.filter(m => m.em < novas[0].em) : [];
       if (!velhas.length) temMais = novas.length === PAGINA;
       conversa = [...velhas, ...novas]; erroChat = false; gravar('conversa', novas);
-    } catch (e) { erroChat = true; console.warn('chat', e); }
-    chatOcupado = null;
-    if (JSON.stringify([conversa, aEnviar, temMais, erroChat]) !== antes) { if (naTela()) pintarChat(); selo(); }
-  })();
+      if (idas.size) { aEnviar = aEnviar.filter(m => !idas.has(m.id)); gravar('aEnviar', aEnviar); }
+    } catch (e) { if (e.status === 400 && comAnexo) comAnexo = false; else erroChat = true; console.warn('chat', e); }   // banco ainda sem a parte de mídia
+    if (JSON.stringify([conversa, aEnviar, temMais, erroChat]) !== antes) { if (noChat()) pintarChat(); selo(); }
+  })().finally(() => { chatOcupado = null; });
+}
+function porNaFila(texto, anexo) {
+  aEnviar.push({ id: novoId(), de: eu, texto, em: new Date().toISOString(), ...(anexo && { anexo }) }); gravar('aEnviar', aEnviar); pintarChat(true);
+  Promise.all([chatOcupado, filaOcupada]).then(buscarChat).then(() => filaOcupada).then(buscarChat);
+}
+async function mandarArquivo(blob, dados, texto = '') {
+  const caminho = `chat/${novoId()}`; await arqGravar(caminho, { blob, pendente: true });
+  porNaFila(texto, { ...dados, caminho, tam: blob.size, mime: blob.type.split(';')[0] });
 }
 ENVIOS.mensagem = f => {
   const texto = f.texto.trim(); if (!texto) return;
-  aEnviar.push({ id: novoId(), de: eu, texto, em: new Date().toISOString() }); gravar('aEnviar', aEnviar);
-  const t = $('#texto'); t.value = ''; t.style.height = ''; t.focus(); pintarChat(true);
-  (chatOcupado || Promise.resolve()).then(buscarChat);
+  const t = $('#texto'); t.value = ''; t.style.height = ''; t.form.classList.remove('tem-texto'); t.focus(); porNaFila(texto);
 };
+
+/* ---------- fotos, vídeos e arquivos ---------- */
+function escolher(atributos, usar) { // abre a câmera ou a galeria
+  const i = Object.assign(document.createElement('input'), { type: 'file', hidden: true, ...atributos }); if (atributos.capture) i.setAttribute('capture', atributos.capture);
+  i.onchange = () => { const l = [...i.files]; i.remove(); if (l.length) usar(l); }; i.oncancel = () => i.remove(); (folha.open ? folha : document.body).append(i); i.click();
+}
+async function reduzir(blob, lado, q) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image(); await new Promise((ok, erro) => { img.onload = ok; img.onerror = erro; img.src = url; });   // decode() para com o app em segundo plano, como ao voltar da câmera
+    const k = Math.min(1, lado / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    return { w: c.width, h: c.height, blob: await new Promise((ok, erro) => c.toBlob(b => b ? ok(b) : erro(new Error('imagem')), 'image/jpeg', q)) };
+  } finally { URL.revokeObjectURL(url); }
+}
+async function dadosVideo(blob) { // tamanho, duração e uma miniatura; se não der, segue sem
+  const url = URL.createObjectURL(blob), el = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }), d = {};
+  const quando = ev => new Promise((ok, erro) => { el.addEventListener(ev, ok, { once: true }); el.addEventListener('error', erro, { once: true }); setTimeout(erro, 4000, new Error('demorou')); });
+  try {
+    const meta = quando('loadeddata'); el.src = url; await meta; Object.assign(d, { w: el.videoWidth, h: el.videoHeight, dur: Number.isFinite(el.duration) ? Math.round(el.duration) : 0 });
+    const pulo = quando('seeked'); el.currentTime = Math.min(.5, (d.dur || 1) / 2); await pulo;
+    const c = document.createElement('canvas'), k = 260 / Math.max(d.w, d.h); c.width = d.w * k; c.height = d.h * k; c.getContext('2d').drawImage(el, 0, 0, c.width, c.height); d.mini = c.toDataURL('image/jpeg', .55);
+  } catch (e) { console.warn('miniatura', e); } finally { el.removeAttribute('src'); URL.revokeObjectURL(url); }
+  return d;
+}
+let escolhidos = [];
+function previa(arquivos) {
+  const grandes = arquivos.filter(a => a.size > LIMITE && !a.type.startsWith('image/')); escolhidos = arquivos.filter(a => !grandes.includes(a)).slice(0, 10);
+  if (grandes.length) avisar(`${grandes.length > 1 ? 'Alguns arquivos passam' : 'O arquivo passa'} de 50 MB. Mande um vídeo mais curto.`);
+  if (!escolhidos.length) return;
+  abrir('Enviar', `<form data-form="midia"><div class="previa">${escolhidos.map((a, k) => a.type.startsWith('image/') ? `<img alt="" data-k="${k}">` : a.type.startsWith('video/') ? `<video data-k="${k}" muted playsinline controls></video>` : `<p class="dica">${esc(a.name)} · ${tamanho(a.size)}</p>`).join('')}</div>${campo('Legenda (opcional)', '<input name="legenda" maxlength="1000" autocomplete="off">')}<p class="erro" role="alert"></p><button class="botao">Enviar</button></form>`);
+  for (const el of folha.querySelectorAll('[data-k]')) { const u = URL.createObjectURL(escolhidos[el.dataset.k]); el.src = u; folha.addEventListener('close', () => URL.revokeObjectURL(u), { once: true }); }
+}
+ENVIOS.midia = async f => {
+  const l = escolhidos; escolhidos = [];
+  for (const [k, a] of l.entries()) {
+    const texto = k ? '' : (f.legenda || '').trim(); let foto = null;
+    if (a.type === 'image/gif' && a.size < 5e6) { const r = await reduzir(a, 1600, .8).catch(() => null); foto = r && { ...r, blob: a }; }
+    else if (a.type.startsWith('image/')) foto = await reduzir(a, 1600, .82).catch(() => null);
+    if (foto) await mandarArquivo(foto.blob, { tipo: 'imagem', w: foto.w, h: foto.h }, texto);
+    else if (a.type.startsWith('video/')) await mandarArquivo(a, { tipo: 'video', nome: a.name.slice(-120), ...await dadosVideo(a) }, texto);
+    else if (a.size <= LIMITE) await mandarArquivo(a, { tipo: 'arquivo', nome: a.name.slice(-120) }, texto);
+    else throw 'Esse arquivo passa de 50 MB.';
+  }
+};
+const verMidia = async m => {
+  const a = m.anexo; abrir(ROTULO[a.tipo], '<p class="vazio" id="carregando">Abrindo…</p>'); const minha = $('#carregando');
+  try {
+    const url = await midiaUrl(a), blob = await midiaBlob(a); if (!minha.isConnected) return; urlAberta = URL.createObjectURL(blob);
+    const ext = (a.mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('quicktime', 'mov').replace(/[^a-z0-9]/gi, '');
+    arquivoAberto = new File([blob], a.nome ? a.nome.replace(/[\\/:*?"<>|]/g, '-') : `${ROTULO[a.tipo]} ${iso(new Date(m.em))}.${ext}`, { type: mimeSeguro(a) });
+    minha.outerHTML = `${a.tipo === 'arquivo' ? `<p class="dica">${esc(a.nome)} · ${tamanho(a.tam)}</p>` : `<div class="visor">${a.tipo === 'video' ? `<video src="${url}" controls autoplay playsinline></video>` : `<img src="${url}" alt="Foto">`}</div>`}<button class="botao" data-acao="baixar">Salvar no celular</button><button class="botao leve" data-acao="compartilhar">Compartilhar</button>`;
+  } catch (e) { console.warn(e); if (minha.isConnected) minha.textContent = 'Não foi possível abrir. Verifique a internet e tente de novo.'; }
+};
+
+/* ---------- áudio ---------- */
+const tocador = new Audio(); let tocando = null, grav = null;
+function pintarSom() {
+  for (const el of document.querySelectorAll('[data-som]')) {
+    const meu = el.dataset.som === tocando, dur = meu && Number.isFinite(tocador.duration) ? tocador.duration : acharMsg(el.dataset.som)?.anexo.dur, b = el.querySelector('button'), toca = meu && !tocador.paused;
+    if (!meu && !el.tocou) continue; el.tocou = true;
+    b.innerHTML = ic(toca ? 'pausar' : 'tocar'); b.setAttribute('aria-label', toca ? 'Pausar áudio' : 'Ouvir áudio');
+    el.querySelector('i').style.width = meu && dur ? `${Math.min(100, tocador.currentTime / dur * 100)}%` : '0'; el.querySelector('small').textContent = minSeg(meu && tocador.currentTime ? tocador.currentTime : dur);
+  }
+}
+for (const ev of ['play', 'pause', 'timeupdate', 'ended']) tocador.addEventListener(ev, () => { if (ev === 'ended') tocando = null; pintarSom(); });
+async function gravarAudio() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) return avisar('Este celular não grava áudio pelo navegador.');
+  const minha = grav = { partes: [] }; tocador.pause();
+  try { minha.fluxo = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { if (grav === minha) grav = null; return avisar('Permita o microfone para gravar.'); }
+  if (grav !== minha) return minha.fluxo.getTracks().forEach(t => t.stop());
+  const tipo = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+  minha.rec = new MediaRecorder(minha.fluxo, tipo ? { mimeType: tipo, audioBitsPerSecond: 48000 } : {}); minha.rec.ondataavailable = e => { if (e.data.size) minha.partes.push(e.data); };
+  minha.rec.onstop = () => { // só aqui a gravação está completa
+    minha.fluxo.getTracks().forEach(t => t.stop()); if (!minha.mandar) return;
+    if (minha.dur < 1) return avisar('Áudio curto demais.');
+    mandarArquivo(new Blob(minha.partes, { type: minha.rec.mimeType || tipo || 'audio/mp4' }), { tipo: 'audio', dur: Math.round(minha.dur) }).catch(() => avisar('Não consegui guardar o áudio.'));
+  };
+  minha.rec.start(1000); minha.ini = Date.now(); $('.escrever')?.classList.add('grava');
+  minha.relogio = setInterval(() => { const s = (Date.now() - minha.ini) / 1000; if ($('#tempo-audio')) $('#tempo-audio').textContent = minSeg(s); if (s >= 600) pararAudio(true); }, 250);
+}
+function pararAudio(mandar) {
+  const g = grav; grav = null; $('.escrever')?.classList.remove('grava'); if ($('#tempo-audio')) $('#tempo-audio').textContent = '0:00';
+  if (!g?.rec) return; clearInterval(g.relogio); g.mandar = mandar; g.dur = (Date.now() - g.ini) / 1000; if (g.rec.state !== 'inactive') g.rec.stop();
+}
+function descartarAudio() { if (grav) pararAudio(false); }
+
+/* ---------- fundo da conversa (só neste celular) ---------- */
+let fundoUrl = null;
+async function usarFundo() {
+  if (!fundoUrl) { const b = (await arqLer('fundo-chat').catch(() => null))?.blob; if (b) fundoUrl = URL.createObjectURL(b); }
+  const el = $('#msgs'); if (el) { el.style.backgroundImage = fundoUrl ? `url("${fundoUrl}")` : ''; el.classList.toggle('com-fundo', !!fundoUrl); }
+}
+async function trocarFundo(blob) { if (fundoUrl) URL.revokeObjectURL(fundoUrl); fundoUrl = null; if (blob) await arqGravar('fundo-chat', { blob }); else await arqApagar('fundo-chat'); await usarFundo(); folha.close(); }
+
 Object.assign(ACOES, {
   chat: () => irPara('chat'),
   'mais-msgs': async () => {
     try {
-      const l = (await (await nuvem(`/rest/v1/mensagens?${COLUNAS}&em=lt.${encodeURIComponent(conversa[0].em)}&order=em.desc,id.desc&limit=${PAGINA}`)).json()).reverse();
+      const l = (await (await nuvem(`/rest/v1/mensagens?${colunas()}&em=lt.${encodeURIComponent(conversa[0].em)}&order=em.desc,id.desc&limit=${PAGINA}`)).json()).reverse();
       conversa = [...l, ...conversa]; temMais = l.length === PAGINA; pintarChat(false);
     } catch { avisar('Não consegui carregar. Verifique a internet.'); }
   },
   'apagar-msg': async b => {
     if (!confirm('Apagar esta mensagem para as duas?')) return;
-    try { await nuvem(`/rest/v1/mensagens?id=eq.${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' }); conversa = conversa.filter(m => m.id !== b.dataset.id); pintarChat(); buscarChat(); } catch { avisar('Não consegui apagar.'); }
+    const id = b.dataset.id, a = acharMsg(id)?.anexo;
+    try {
+      await nuvem(`/rest/v1/mensagens?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }); conversa = conversa.filter(m => m.id !== id); pintarChat(); buscarChat();
+      if (a) { await arqApagar(a.caminho); await nuvem(`/storage/v1/object/documentos/${a.caminho}`, { method: 'DELETE' }).catch(e => console.warn(e)); }
+    } catch { avisar('Não consegui apagar.'); }
   },
+  reenviar: b => { const m = acharMsg(b.dataset.id); if (m) delete m.erro; gravar('aEnviar', aEnviar); pintarChat(); buscarChat(); },
+  'descartar-msg': b => { const m = acharMsg(b.dataset.id); aEnviar = aEnviar.filter(x => x !== m); gravar('aEnviar', aEnviar); if (m?.anexo) arqApagar(m.anexo.caminho); pintarChat(); },
+  anexar: () => abrir('Enviar', `<div class="opcoes">${[['camera', 'Tirar foto', 'tirar-foto'], ['video', 'Gravar vídeo', 'filmar'], ['galeria', 'Galeria', 'galeria'], ['arquivo', 'Arquivo', 'mandar-arquivo']].map(([i, n, a]) => `<button data-acao="${a}">${ic(i)}${n}</button>`).join('')}</div><p class="dica">Até 50 MB por arquivo. As fotos são reduzidas para enviar mais rápido.</p>`),
+  'tirar-foto': () => escolher({ accept: 'image/*', capture: 'environment' }, previa), filmar: () => escolher({ accept: 'video/*', capture: 'environment' }, previa),
+  galeria: () => escolher({ accept: 'image/*,video/*', multiple: true }, previa), 'mandar-arquivo': () => escolher({ multiple: true }, previa),
+  'ver-midia': b => { const m = acharMsg(b.dataset.id); if (m) return verMidia(m); },
+  tocar: async b => {
+    const id = b.dataset.id; if (tocando === id && !tocador.paused) return tocador.pause();
+    try { if (tocando !== id) { const m = acharMsg(id); tocando = id; const u = await midiaUrl(m.anexo); if (tocando !== id) return; tocador.src = u; } await tocador.play(); }
+    catch (e) { console.warn(e); tocando = null; avisar('Não consegui tocar o áudio. Verifique a internet.'); }
+  },
+  baixar: () => { const a = document.createElement('a'); a.href = urlAberta; a.download = arquivoAberto.name; a.click(); },
+  gravar: () => grav ? null : gravarAudio(), 'descartar-audio': () => descartarAudio(),
+  'menu-chat': () => abrir('Conversa', `<button class="botao leve" data-acao="fundo">${fundoUrl ? 'Trocar' : 'Escolher'} a imagem de fundo</button>${fundoUrl ? '<button class="botao leve" data-acao="sem-fundo">Tirar a imagem de fundo</button>' : ''}<p class="dica">O fundo muda só neste celular.</p>`),
+  fundo: () => escolher({ accept: 'image/*' }, async ([a]) => { try { await trocarFundo((await reduzir(a, 1600, .82)).blob); } catch { avisar('Não consegui abrir essa foto.'); } }),
+  'sem-fundo': () => trocarFundo(null),
 });
 async function todaConversa() { // para a cópia de segurança
   const l = [];
-  for (let p = 0; ; p += 500) { const x = await (await nuvem(`/rest/v1/mensagens?${COLUNAS}&order=em,id&limit=500&offset=${p}`)).json(); l.push(...x); if (x.length < 500) break; }
-  return '\uFEFF' + l.map(m => `${new Date(m.em).toLocaleString('pt-BR')}  ${NOMES[m.de]}: ${m.texto}`).join('\r\n');
+  for (let p = 0; ; p += 500) { const x = await (await nuvem(`/rest/v1/mensagens?${colunas()}&order=em,id&limit=500&offset=${p}`)).json(); l.push(...x); if (x.length < 500) break; }
+  return { anexos: l.filter(m => m.anexo), texto: '\uFEFF' + l.map(m => `${new Date(m.em).toLocaleString('pt-BR')}  ${NOMES[m.de]}: ${m.anexo ? `[${ROTULO[m.anexo.tipo]}] ` : ''}${m.texto}`).join('\r\n') };
 }
-document.addEventListener('input', e => { if (e.target.id === 'texto') { e.target.style.height = 'auto'; e.target.style.height = Math.min(120, e.target.scrollHeight + 2) + 'px'; } });
+document.addEventListener('submit', e => { if (grav && e.target.matches('.escrever')) { e.preventDefault(); e.stopPropagation(); pararAudio(true); } }, true);
+document.addEventListener('input', e => { if (e.target.id === 'texto') { e.target.form.classList.toggle('tem-texto', !!e.target.value.trim()); e.target.style.height = 'auto'; e.target.style.height = Math.min(120, e.target.scrollHeight + 2) + 'px'; } });
 document.addEventListener('keydown', e => { if (e.target.id === 'texto' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); e.target.form.requestSubmit(); } });
 // acompanha o teclado do celular
 const ajustarAltura = () => { const vv = window.visualViewport; if (!vv) return; document.documentElement.style.setProperty('--altura', vv.height + 'px'); if (naTela()) { scrollTo(0, 0); $('#msgs').scrollTop = $('#msgs').scrollHeight; } };

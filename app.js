@@ -177,10 +177,14 @@ function boletosDoMes(mes) { // mes = AAAA-MM
     return [{ id: i.id, b, valor: n > 1 ? valorParcela(b.valor, n, k + 1) : b.valor, parcela: n > 1 ? `${k + 1} de ${n}` : '', vence: somaMeses(b.vence, k), pago: !!pagou, pagou }];
   }).sort((a, b) => a.vence.localeCompare(b.vence));
 }
-const compras = () => lista('compra').filter(i => !i.dados.comprado || i.dados.comprado >= hoje());
+const volta = i => { const c = itens[i.dados.cat]; return !!c && !c.apagado && !!c.dados.volta; };   // categoria cujos itens voltam para a lista ao finalizar
+const compras = () => lista('compra').filter(i => !i.dados.comprado || i.dados.comprado >= hoje() || volta(i));
 const categorias = () => lista('categoria').sort((a, b) => a.dados.nome.localeCompare(b.dados.nome, 'pt-BR'));
 const catAtual = () => { const c = itens[ler('cat', '')]; return c && c.tipo === 'categoria' && !c.apagado ? c.id : ''; };   // onde entram os próximos itens
-function limparCompras() { for (const i of lista('compra')) if (i.dados.comprado && i.dados.comprado < hoje()) apagar(i.id); }
+function limparCompras() { // só com os dados em dia: a categoria pode ter mudado no outro celular
+  if (NUVEM && estadoSync !== 'ok') return;
+  for (const i of lista('compra')) if (i.dados.comprado && i.dados.comprado < hoje() && !volta(i) && (!i.dados.cat || itens[i.dados.cat])) apagar(i.id);
+}
 
 /* ---------- telas ---------- */
 const v = { aba: 'inicio', dia: hoje(), mesAberto: false, filtro: 'todos', busca: '', mes: hoje().slice(0, 7) };
@@ -230,7 +234,7 @@ const TELAS = {
       <div class="cats" role="group" aria-label="Categoria dos próximos itens">${cats.length ? [['', 'Sem categoria'], ...cats.map(k => [k.id, k.dados.nome])].map(([id, n]) => `<button data-acao="cat" data-id="${esc(id)}" aria-pressed="${id === atual}">${esc(n)}</button>`).join('') : ''}<button class="nova" data-acao="nova-cat">+ Categoria</button></div>
       ${atual ? `<p class="dica">Os próximos itens entram em ${esc(itens[atual].dados.nome)}. <button class="texto" data-acao="editar-cat" data-id="${esc(atual)}">Editar categoria</button></p>` : ''}
       <p class="sub">Para comprar · ${falta.length}</p>${grupos.map(([n, l]) => (cats.length ? `<h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>` : '') + l.map(linhaCompra).join('')).join('') || `<p class="vazio">${ok.length ? 'Tudo comprado!' : 'A lista está vazia.'}</p>`}
-      ${ok.length ? `<p class="sub">Comprados · ${ok.length}</p><p class="dica">Saem da lista amanhã. Toque para desmarcar.</p>${ok.map(linhaCompra).join('')}` : ''}</section>`;
+      ${ok.length ? `<p class="sub">Comprados · ${ok.length}</p><p class="dica">${ok.some(volta) ? 'Ao finalizar, os itens das categorias que se repetem voltam para a lista. Os outros saem.' : 'Saem da lista ao finalizar ou amanhã. Toque para desmarcar.'}</p>${ok.map(linhaCompra).join('')}<button class="botao verde" data-acao="finalizar">Finalizar compra</button>` : ''}</section>`;
   },
   financas() {
     const l = boletosDoMes(v.mes);
@@ -318,7 +322,8 @@ function formDoc(id) {
     ${campo('Nome', `<input name="nome" required maxlength="100" placeholder="CNH, passaporte…" value="${esc(d.nome)}">`)}${campoQuem(d.quem)}${rodape(id)}</form>`);
 }
 function formCategoria(id) {
-  abrir(id ? 'Editar categoria' : 'Nova categoria', `<form data-form="categoria" data-id="${esc(id || '')}">${campo('Nome', `<input name="nome" required maxlength="40" placeholder="Ex.: Compra usual" value="${esc(itens[id]?.dados.nome)}">`)}${rodape(id, `<button type="button" class="botao perigo" data-acao="apagar-cat" data-id="${esc(id)}">Apagar categoria</button>`)}</form>`);
+  abrir(id ? 'Editar categoria' : 'Nova categoria', `<form data-form="categoria" data-id="${esc(id || '')}">${campo('Nome', `<input name="nome" required maxlength="40" placeholder="Ex.: Compra usual" value="${esc(itens[id]?.dados.nome)}">`)}
+    <label class="opcao"><input type="checkbox" name="volta" ${itens[id]?.dados.volta ? 'checked' : ''}><span>Compra que se repete<small>Ao finalizar a compra, os itens voltam para a lista.</small></span></label>${rodape(id, `<button type="button" class="botao perigo" data-acao="apagar-cat" data-id="${esc(id)}">Apagar categoria</button>`)}</form>`);
 }
 function formCompra(id) {
   const c = itens[id].dados;
@@ -377,6 +382,12 @@ const ACOES = {
   filtro: b => { v.filtro = b.dataset.f; desenhar(); },
   cat: b => { gravar('cat', b.dataset.id); desenhar(); }, 'nova-cat': () => formCategoria(), 'editar-cat': b => formCategoria(b.dataset.id),
   'apagar-cat': b => { if (confirm('Apagar esta categoria? Os itens dela continuam na lista, sem categoria.')) { apagar(b.dataset.id); folha.close(); } },
+  finalizar: () => {
+    const ok = compras().filter(i => i.dados.comprado), n = ok.filter(volta).length, m = ok.length - n, s = (q, um, mais) => q ? `${q} ${q > 1 ? mais : um}` : '';
+    if (!confirm(`Finalizar a compra? ${[s(n, 'item volta para a lista', 'itens voltam para a lista'), s(m, 'item sai', 'itens saem')].filter(Boolean).join(' e ')}.`)) return;
+    for (const i of ok) volta(i) ? mudar(i.id, { comprado: null }) : apagar(i.id);
+    avisar('Compra finalizada.');
+  },
   marcar: b => mudar(b.dataset.id, { comprado: itens[b.dataset.id].dados.comprado ? null : hoje() }),
   pagar: b => {
     const id = b.dataset.id, d = itens[id].dados, p = d.pagos || {};
@@ -446,7 +457,8 @@ const ENVIOS = {
   categoria(f, id) {
     const nome = f.nome.trim(), igual = categorias().find(k => k.id !== id && k.dados.nome.toLowerCase() === nome.toLowerCase());
     if (igual) throw 'Já existe uma categoria com esse nome.';
-    if (id) mudar(id, { nome }); else { gravar('cat', id = novoId()); salvar('categoria', { nome }, id); }
+    const volta = !!f.volta;
+    if (id) mudar(id, { nome, volta }); else { gravar('cat', id = novoId()); salvar('categoria', { nome, volta }, id); }
   },
   compra(f, id) { if (id) mudar(id, { nome: f.nome.trim(), qtd: f.qtd.trim(), cat: f.cat }); else { $('#item').value = $('#qtd').value = ''; salvar('compra', { nome: f.nome.trim(), qtd: f.qtd.trim(), cat: catAtual(), por: eu, comprado: null, criado: Date.now() }); $('#item').focus(); } },
 };
@@ -464,10 +476,10 @@ document.addEventListener('submit', async e => {
 let diaAtual = hoje();
 function acordar() {
   if (document.hidden) return;
-  if (diaAtual !== hoje()) { if (v.dia === diaAtual) v.dia = hoje(); diaAtual = hoje(); limparCompras(); desenhar(); }
-  sincronizar();
+  if (diaAtual !== hoje()) { if (v.dia === diaAtual) v.dia = hoje(); diaAtual = hoje(); desenhar(); }
+  sincronizar().then(limparCompras);
 }
-limparCompras(); desenhar(); sincronizar();
+desenhar(); sincronizar().then(limparCompras);
 document.addEventListener('visibilitychange', acordar);
 addEventListener('online', acordar);
 setInterval(acordar, 15000);

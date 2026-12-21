@@ -180,7 +180,16 @@ async function copiaDeTudo(progresso) {
     'MERCADO\r\n' + por('compra', c => `${c.comprado ? '[x]' : '[ ]'} ${c.nome}${c.qtd ? ' (' + c.qtd + ')' : ''}${itens[c.cat]?.dados.nome ? `, ${itens[c.cat].dados.nome}` : ''}${c.por in NOMES ? `, colocado por ${NOMES[c.por]}` : ''}`, 'criado'),
     'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
   arquivos.push(['dados.json', txt(JSON.stringify(Object.values(itens).filter(i => !i.apagado).map(({ id, tipo, dados }) => ({ id, tipo, dados })), null, 1))]);
-  if (NUVEM) { progresso('Conversa…'); try { arquivos.push(['conversa.txt', txt(await todaConversa())]); } catch (e) { console.warn(e); faltou.push('conversa do chat'); } }
+  if (NUVEM) { progresso('Conversa…'); try {
+    const { texto, anexos } = await todaConversa(); arquivos.push(['conversa.txt', txt(texto)]); let total = 0, fora = 0;
+    for (const [k, m] of anexos.entries()) {
+      if ((total += m.anexo.tam) > 200e6) { fora++; total -= m.anexo.tam; continue; }   // o celular monta o arquivo na memória
+      progresso(`Mídia ${k + 1} de ${anexos.length}…`);
+      const a = m.anexo, ext = a.nome?.includes('.') ? a.nome.split('.').pop() : (a.mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('quicktime', 'mov');
+      try { arquivos.push([`conversa/${m.em.slice(0, 19).replace(/[:T]/g, '-')} ${NOMES[m.de]} ${k + 1}.${ext.replace(/[^a-z0-9]/gi, '')}`, new Uint8Array(await (await midiaBlob(a)).arrayBuffer())]); } catch (e) { console.warn(e); fora++; }
+    }
+    if (fora) faltou.push(`${fora} arquivo(s) da conversa`);
+  } catch (e) { console.warn(e); faltou.push('conversa do chat'); } }
   const docs = lista('documento');
   for (const [k, i] of docs.entries()) {
     progresso(`Documento ${k + 1} de ${docs.length}…`);

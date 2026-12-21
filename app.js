@@ -1,0 +1,419 @@
+'use strict';
+/* ---------- utilidades ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const p2 = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const data = s => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d, 12); };
+const hoje = () => iso(new Date());
+const somaDias = (s, n) => { const d = data(s); d.setDate(d.getDate() + n); return iso(d); };
+const somaMeses = (s, n) => { // mantém o dia, limitado ao fim do mês (31/jan + 1 = 28/fev)
+  const d = data(s), alvo = new Date(d.getFullYear(), d.getMonth() + n, 1, 12);
+  const ultimo = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+  alvo.setDate(Math.min(d.getDate(), ultimo)); return iso(alvo);
+};
+const difDias = (a, b) => Math.round((data(b) - data(a)) / 864e5);
+const fmt = (s, o) => data(s).toLocaleDateString('pt-BR', o);
+const maiuscula = s => s[0].toUpperCase() + s.slice(1);
+const mesAno = s => maiuscula(fmt(s, { month: 'long', year: 'numeric' }));
+const mesCurto = s => fmt(s, { month: 'short' }).replace('.', '');
+const semana = s => fmt(s, { weekday: 'short' }).replace('.', '');
+const reais = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const centavos = t => { // aceita 1.234,56 | 1234.56 | 1.234
+  t = t.replace(/[^\d.,]/g, '');
+  if (t.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Number(t); return t && Number.isFinite(n) ? Math.round(n * 100) : NaN;
+};
+const novoId = () => crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+const NOMES = { kelly: 'Kelly', isabella: 'Isabella', casal: 'Casal' };
+const tag = q => `<span class="tag ${q in NOMES ? q : 'casal'}">${NOMES[q] || 'Casal'}</span>`;
+const DESENHOS = {
+  inicio: '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>', agenda: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  documentos: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  mercado: '<path d="M4 10h16l-1.6 9H5.600zM8 10l3-6M16 10l-3-6M9.500 13.500v2.500M14.500 13.500v2.500"/>',
+  financas: '<path d="M5 6h13a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h11M16 13h.01"/>',
+  mais: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12l5 5 9-10"/>', arquivo: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>',
+  menu: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', antes: '<path d="M15 5l-7 7 7 7"/>', depois: '<path d="M9 5l7 7-7 7"/>', fechar: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${DESENHOS[n]}</svg>`;
+let relogioAviso;
+function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(relogioAviso); relogioAviso = setTimeout(() => a.classList.remove('on'), 3200); }
+
+/* ---------- dados neste aparelho ---------- */
+const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem(k)) ?? padrao; } catch { return padrao; } };
+const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { avisar('Sem espaço para salvar neste aparelho.'); return false; } };
+let itens = ler('itens', {});           // id -> {id, tipo, dados, apagado, versao, sujo}
+let eu = ler('eu', null);
+const lista = tipo => Object.values(itens).filter(i => i.tipo === tipo && !i.apagado);
+function salvar(tipo, dados, id = novoId()) {
+  itens[id] = { id, tipo, dados, apagado: false, versao: novoId(), sujo: true };
+  gravar('itens', itens); desenhar(); sincronizar(); return id;
+}
+function apagar(id) {
+  if (!itens[id]) return;
+  itens[id] = { ...itens[id], dados: {}, apagado: true, versao: novoId(), sujo: true };
+  gravar('itens', itens); desenhar(); sincronizar();
+}
+// Arquivos dos documentos ficam no IndexedDB
+const banco = new Promise((ok, erro) => {
+  const r = indexedDB.open('casal', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('arquivos');
+  r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error);
+});
+banco.catch(() => {});
+async function arq(modo, fn) {
+  const t = (await banco).transaction('arquivos', modo), r = fn(t.objectStore('arquivos'));
+  return new Promise((ok, erro) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => erro(t.error); });
+}
+const arqLer = id => arq('readonly', s => s.get(id));
+const arqGravar = (id, v) => arq('readwrite', s => s.put(v, id));
+const arqApagar = id => arq('readwrite', s => s.delete(id));
+
+/* ---------- nuvem (Supabase, direto pela API) ---------- */
+const CFG = window.CONFIG || {}, NUVEM = !!(CFG.supabaseUrl && CFG.supabaseKey), URL_BASE = (CFG.supabaseUrl || '').replace(/\/+$/, '');
+let sessao = ler('sessao', null), estadoSync = '';
+async function autenticar(tipo, corpo) {
+  const r = await fetch(`${URL_BASE}/auth/v1/token?grant_type=${tipo}`, { method: 'POST', headers: { apikey: CFG.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+  if (!r.ok) { const e = new Error('auth'); e.status = r.status; throw e; }
+  const j = await r.json();
+  sessao = { acesso: j.access_token, renovar: j.refresh_token, vence: Date.now() + (j.expires_in - 60) * 1000 };
+  gravar('sessao', sessao);
+}
+let renovando = null;
+async function nuvem(caminho, opcoes = {}) {
+  if (Date.now() > sessao.vence) {
+    renovando ??= autenticar('refresh_token', { refresh_token: sessao.renovar }).finally(() => { renovando = null; });
+    try { await renovando; } catch (e) {
+      if (e.status >= 400 && e.status < 500 && e.status !== 429) { sessao = null; localStorage.removeItem('sessao'); $('#folha').close(); desenhar(); }
+      throw e;
+    }
+  }
+  const r = await fetch(URL_BASE + caminho, { ...opcoes, headers: { apikey: CFG.supabaseKey, Authorization: `Bearer ${sessao.acesso}`, ...opcoes.headers } });
+  if (!r.ok) { const e = new Error(`${r.status} ${await r.text()}`); e.status = r.status; throw e; }
+  return r;
+}
+let sincAtual = null, denovo = false;
+function sincronizar() {
+  if (!NUVEM || !sessao) return Promise.resolve();
+  if (sincAtual) { denovo = true; return sincAtual; }
+  sincAtual = (async () => {
+    try { do { denovo = false; await enviar(); await receber(); } while (denovo); estadoSync = 'ok'; }
+    catch (e) { console.warn('sincronização', e); estadoSync = 'erro'; }
+    finally { sincAtual = null; }
+  })();
+  return sincAtual;
+}
+async function enviar() {
+  const prontos = []; let falha;
+  for (const i of Object.values(itens).filter(i => i.sujo)) {
+    try {
+      if (i.tipo === 'documento') {
+        if (i.apagado) { await nuvem(`/storage/v1/object/documentos/${i.id}`, { method: 'DELETE' }).catch(e => { if (e.status !== 404 && e.status !== 400) throw e; }); await arqApagar(i.id); }
+        else {
+          const a = await arqLer(i.id);
+          if (a?.pendente) {
+            await nuvem(`/storage/v1/object/documentos/${i.id}`, { method: 'POST', headers: { 'Content-Type': a.blob.type, 'x-upsert': 'true' }, body: a.blob });
+            await arqGravar(i.id, { blob: a.blob });
+          }
+        }
+      }
+      prontos.push(i);
+    } catch (e) { falha = e; }   // um arquivo com problema não segura o resto
+  }
+  if (prontos.length) {
+    await nuvem('/rest/v1/itens?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(prontos.map(({ id, tipo, dados, apagado }) => ({ id, tipo, dados, apagado }))) });
+    for (const i of prontos) if (itens[i.id]?.versao === i.versao) itens[i.id].sujo = false;
+    gravar('itens', itens);
+  }
+  if (falha) { avisar('Um documento ainda não foi enviado. O app vai tentar de novo.'); console.warn(falha); }
+}
+async function receber() {
+  let cursor = ler('cursor', null), mudou = false;
+  // Volta 30 s para não perder gravações simultâneas; repetir é inofensivo.
+  const filtro = cursor ? `&servidor_em=gte.${encodeURIComponent(new Date(new Date(cursor) - 30000).toISOString())}` : '';
+  for (let pulo = 0; ; pulo += 500) {
+    const linhas = await (await nuvem(`/rest/v1/itens?select=id,tipo,dados,apagado,servidor_em${filtro}&order=servidor_em,id&limit=500&offset=${pulo}`)).json();
+    for (const l of linhas) {
+      cursor = l.servidor_em;
+      const local = itens[l.id];
+      if (local?.sujo) continue;
+      if (local && local.apagado === l.apagado && local.remoto === l.servidor_em) continue;
+      if (l.apagado && l.tipo === 'documento') await arqApagar(l.id);
+      itens[l.id] = { id: l.id, tipo: l.tipo, dados: l.dados, apagado: l.apagado, versao: novoId(), sujo: false, remoto: l.servidor_em };
+      mudou = true;
+    }
+    if (linhas.length < 500) break;
+  }
+  if (mudou && !gravar('itens', itens)) return;
+  gravar('cursor', cursor);
+  if (mudou) desenhar();
+}
+
+/* ---------- regras ---------- */
+function ocorrencias(ini, fim) {
+  const saida = [];
+  for (const i of lista('evento')) {
+    const e = i.dados, dur = e.ate ? Math.max(0, difDias(e.data, e.ate)) : 0;
+    for (let k = 0; k < 5000; k++) {
+      const d = k === 0 ? e.data : e.repete === 'semanal' ? somaDias(e.data, 7 * k) : e.repete === 'mensal' ? somaMeses(e.data, k) : e.repete === 'anual' ? somaMeses(e.data, 12 * k) : null;
+      if (!d || d > fim) break;
+      const f = somaDias(d, dur);
+      if (f >= ini && !(e.excecoes || []).includes(d)) saida.push({ id: i.id, e, d, f });
+    }
+  }
+  return saida.sort((a, b) => (a.d + (a.e.hora || '')).localeCompare(b.d + (b.e.hora || '')) || a.e.titulo.localeCompare(b.e.titulo));
+}
+function boletosDoMes(mes) { // mes = AAAA-MM
+  return lista('boleto').flatMap(i => {
+    const b = i.dados, inicio = b.vence.slice(0, 7);
+    if (b.mensal ? mes < inicio : mes !== inicio) return [];
+    const [a1, m1] = inicio.split('-').map(Number), [a2, m2] = mes.split('-').map(Number);
+    return [{ id: i.id, b, vence: somaMeses(b.vence, (a2 - a1) * 12 + m2 - m1), pago: !!b.pagos?.[mes] }];
+  }).sort((a, b) => a.vence.localeCompare(b.vence));
+}
+const compras = () => lista('compra').filter(i => !i.dados.comprado || i.dados.comprado >= hoje());
+function limparCompras() { for (const i of lista('compra')) if (i.dados.comprado && i.dados.comprado < hoje()) apagar(i.id); }
+
+/* ---------- telas ---------- */
+const v = { aba: 'inicio', dia: hoje(), mesAberto: false, filtro: 'todos', busca: '', mes: hoje().slice(0, 7) };
+const ABAS = { inicio: 'Início', agenda: 'Agenda', documentos: 'Documentos', mercado: 'Mercado', financas: 'Finanças' };
+const cab = (n, titulo, acao, rotulo) => `<div class="cab"><span class="ic">${ic(n)}</span><h2>${titulo}</h2>${acao ? `<button class="mais" data-acao="${acao}" aria-label="${rotulo}">${ic('mais')}</button>` : ''}</div>`;
+const linhaEvento = o => `<button class="linha" data-acao="evento" data-id="${esc(o.id)}" data-dia="${o.d}"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span>
+  <span class="corpo">${esc(o.e.titulo)}<small>${semana(o.d)} · ${o.f > o.d ? `até ${fmt(o.f, { day: 'numeric', month: 'short' }).replace('.', '')}` : o.e.hora ? esc(o.e.hora) : 'Dia inteiro'}</small></span>${tag(o.e.quem)}</button>`;
+const linhaCompra = i => `<div class="linha ${i.dados.comprado ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!i.dados.comprado}" data-acao="marcar" data-id="${esc(i.id)}"><span class="check">${i.dados.comprado ? ic('check') : ''}</span>
+  <span class="corpo">${esc(i.dados.nome)}</span>${i.dados.qtd ? `<small>${esc(i.dados.qtd)}</small>` : ''}</button><button class="ico" data-acao="compra" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`;
+const soma = (l, pago) => l.filter(x => x.pago === pago).reduce((s, x) => s + x.b.valor, 0);
+const totais = l => `<div class="totais"><div>Em aberto<b>${reais(soma(l, false))}</b></div><div>Pago<b>${reais(soma(l, true))}</b></div></div>`;
+
+const TELAS = {
+  inicio() {
+    const foto = itens.capa?.dados?.foto, prox = ocorrencias(hoje(), somaDias(hoje(), 180)).slice(0, 3), falta = compras().filter(i => !i.dados.comprado), docs = lista('documento').length;
+    return `<button class="capa" data-acao="foto" aria-label="Trocar a foto de vocês">${foto ? `<img src="${esc(foto)}" alt="">` : '<span class="mono">K &amp; I<small>Toque para colocar uma foto de vocês</small></span>'}
+      <span class="leg"><span>${fmt(hoje(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><b>Kelly e Isabella</b></span></button>
+    <section class="cartao">${cab('agenda', 'Agenda', 'novo-evento', 'Novo compromisso')}${prox.length ? '<p class="sub">Próximos compromissos</p>' + prox.map(linhaEvento).join('') : '<p class="vazio">Nenhum compromisso marcado.</p>'}<button class="link" data-aba="agenda">Ver agenda ›</button></section>
+    <section class="cartao">${cab('mercado', 'Mercado', 'ir-mercado', 'Adicionar item')}${falta.length ? `<p class="sub">Para comprar · ${falta.length}</p>` + falta.slice(0, 4).map(linhaCompra).join('') : '<p class="vazio">Nada para comprar.</p>'}<button class="link" data-aba="mercado">Ver lista ›</button></section>
+    <section class="cartao">${cab('financas', 'Finanças', 'novo-boleto', 'Novo boleto')}<p class="sub">${mesAno(hoje())}</p>${totais(boletosDoMes(hoje().slice(0, 7)))}<button class="link" data-acao="ir-financas">Ver finanças ›</button></section>
+    <section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}<button class="link" data-aba="documentos">${docs ? `Ver ${docs} documento${docs > 1 ? 's' : ''} ›` : 'Guardar o primeiro documento ›'}</button></section>`;
+  },
+  agenda() {
+    const d0 = data(v.dia), ini = v.mesAberto ? somaDias(iso(new Date(d0.getFullYear(), d0.getMonth(), 1, 12)), -new Date(d0.getFullYear(), d0.getMonth(), 1).getDay()) : somaDias(v.dia, -d0.getDay());
+    const fimMes = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0, 12)), n = v.mesAberto ? Math.ceil((difDias(ini, fimMes) + 1) / 7) * 7 : 7;
+    const dias = Array.from({ length: n }, (_, k) => somaDias(ini, k)), visiveis = ocorrencias(ini, dias[n - 1]);
+    let mes = '';
+    const linhas = ocorrencias(v.dia, somaMeses(v.dia, 6)).map(o => { const m = mesAno(o.d), t = m === mes ? '' : `<p class="sub">${m}</p>`; mes = m; return t + linhaEvento(o); }).join('');
+    const passo = v.mesAberto ? 'mês' : 'semana';
+    return `<section class="cartao">${cab('agenda', 'Agenda', 'novo-evento', 'Novo compromisso')}
+      <div class="nav"><button data-acao="agenda-anda" data-n="-1" aria-label="Voltar ${passo}">${ic('antes')}</button><b>${mesAno(v.dia)}</b><button data-acao="agenda-anda" data-n="1" aria-label="Avançar ${passo}">${ic('depois')}</button></div>
+      <div class="grade">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<i>${x}</i>`).join('')}${dias.map(d => `<button data-acao="dia" data-dia="${d}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}" class="${d === v.dia ? 'sel' : ''} ${d === hoje() ? 'hoje' : ''} ${v.mesAberto && d.slice(0, 7) !== v.dia.slice(0, 7) ? 'fora' : ''} ${visiveis.some(o => o.d <= d && o.f >= d) ? 'tem' : ''}">${data(d).getDate()}</button>`).join('')}</div>
+      <div class="nav"><button data-acao="hoje">Hoje</button><button data-acao="ver-mes">${v.mesAberto ? 'Ver semana' : 'Ver mês'}</button></div></section>
+    <section class="cartao">${linhas || '<p class="vazio">Nada marcado a partir deste dia.</p>'}</section>`;
+  },
+  documentos() {
+    return `<section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}
+      <input class="busca" id="busca" type="search" placeholder="Buscar documento" aria-label="Buscar documento" value="${esc(v.busca)}">
+      <div class="chips">${['todos', 'kelly', 'isabella', 'casal'].map(f => `<button data-acao="filtro" data-f="${f}" aria-pressed="${v.filtro === f}">${NOMES[f] || 'Todos'}</button>`).join('')}</div><div id="docs">${listaDocs()}</div></section>`;
+  },
+  mercado() {
+    const c = compras().sort((a, b) => a.dados.criado - b.dados.criado), falta = c.filter(i => !i.dados.comprado), ok = c.filter(i => i.dados.comprado);
+    return `<section class="cartao">${cab('mercado', 'Mercado')}
+      <form class="add" data-form="compra"><input id="item" name="nome" placeholder="Adicionar item" aria-label="Item" required maxlength="80" autocomplete="off" enterkeyhint="done"><input id="qtd" name="qtd" placeholder="Qtd" aria-label="Quantidade" maxlength="12" autocomplete="off"><button class="mais verde" aria-label="Adicionar">${ic('mais')}</button></form>
+      <p class="sub">Para comprar · ${falta.length}</p>${falta.map(linhaCompra).join('') || `<p class="vazio">${ok.length ? 'Tudo comprado!' : 'A lista está vazia.'}</p>`}
+      ${ok.length ? `<p class="sub">Comprados · ${ok.length}</p><p class="dica">Saem da lista amanhã. Toque para desmarcar.</p>${ok.map(linhaCompra).join('')}` : ''}</section>`;
+  },
+  financas() {
+    const l = boletosDoMes(v.mes);
+    return `<section class="cartao">${cab('financas', 'Finanças', 'novo-boleto', 'Novo boleto')}
+      <div class="nav"><button data-acao="mes" data-n="-1" aria-label="Mês anterior">${ic('antes')}</button><b>${mesAno(v.mes + '-01')}</b><button data-acao="mes" data-n="1" aria-label="Próximo mês">${ic('depois')}</button></div>${totais(l)}
+      ${l.map(x => `<div class="linha ${x.pago ? 'feito' : ''}"><button class="ico" role="checkbox" aria-checked="${x.pago}" aria-label="${esc(x.b.nome)} pago" data-acao="pagar" data-id="${esc(x.id)}"><span class="check">${x.pago ? ic('check') : ''}</span></button>
+        <button class="marca" data-acao="boleto" data-id="${esc(x.id)}"><span class="corpo">${esc(x.b.nome)}<small class="${!x.pago && x.vence < hoje() ? 'atraso' : ''}">${x.pago ? 'Pago' : x.vence < hoje() ? 'Venceu' : 'Vence'}${x.pago ? ' · venc.' : ''} ${fmt(x.vence, { day: '2-digit', month: '2-digit' })} · ${NOMES[x.b.quem] || 'Casal'}${x.b.mensal ? ' · todo mês' : ''}</small></span><span class="valor">${reais(x.b.valor)}</span></button></div>`).join('') || '<p class="vazio">Nenhum boleto neste mês.</p>'}
+      <button class="link" data-acao="novo-boleto">+ Novo boleto</button></section>`;
+  },
+};
+const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function listaDocs() {
+  const l = lista('documento').filter(i => (v.filtro === 'todos' || i.dados.quem === v.filtro) && semAcento(i.dados.nome).includes(semAcento(v.busca.trim()))).sort((a, b) => a.dados.nome.localeCompare(b.dados.nome));
+  return l.map(i => `<div class="linha"><button class="marca" data-acao="ver-doc" data-id="${esc(i.id)}"><span class="ico">${ic('arquivo')}</span><span class="corpo">${esc(i.dados.nome)}<small>${NOMES[i.dados.quem] || 'Casal'} · ${i.dados.mime === 'application/pdf' ? 'PDF' : 'Foto'}</small></span></button><button class="ico" data-acao="doc" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`).join('')
+    || `<p class="vazio">${lista('documento').length ? 'Nenhum documento encontrado.' : 'Guarde aqui CNH, passaporte, comprovantes…'}</p>`;
+}
+function desenhar() {
+  const tela = $('#tela'), entrar = NUVEM && !sessao, inicial = entrar || !eu;
+  document.body.classList.toggle('sem-abas', inicial);
+  // preserva o que estiver sendo digitado quando a sincronização redesenha a tela
+  const ativo = document.activeElement, foco = tela.contains(ativo) && ativo.id, digitado = Object.fromEntries([...tela.querySelectorAll('input[id]')].map(e => [e.id, e.value]));
+  if (entrar) tela.innerHTML = `<section class="cartao"><form data-form="entrar"><div class="cab"><h2>Entrar</h2></div><label class="campo">E-mail<input id="email" name="email" type="email" autocomplete="username" required></label><label class="campo">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="botao">Entrar</button></form></section>`;
+  else if (!eu) tela.innerHTML = `<section class="cartao"><div class="cab"><h2>Quem está usando este celular?</h2></div><button class="botao" data-acao="sou" data-q="kelly">Kelly</button><button class="botao" data-acao="sou" data-q="isabella">Isabella</button></section>`;
+  else tela.innerHTML = TELAS[v.aba]();
+  for (const [id, valor] of Object.entries(digitado)) { const e = document.getElementById(id); if (e) e.value = valor; }
+  if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
+  $('#abas').innerHTML = Object.entries(ABAS).map(([k, n]) => `<button data-aba="${k}" ${v.aba === k ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
+}
+function irPara(aba) { v.aba = aba; desenhar(); scrollTo(0, 0); }
+
+/* ---------- formulários ---------- */
+const folha = $('#folha');
+let urlAberta = null;
+function abrir(titulo, html) {
+  soltarUrl();
+  folha.innerHTML = `<div class="folha"><div class="cab"><h2>${titulo}</h2><button class="ico" data-acao="fechar" aria-label="Fechar">${ic('fechar')}</button></div>${html}</div>`;
+  if (!folha.open) folha.showModal();
+}
+function soltarUrl() { if (urlAberta) { URL.revokeObjectURL(urlAberta); urlAberta = null; } }
+folha.addEventListener('close', () => { if (folha.open) return; folha.innerHTML = ''; soltarUrl(); }); // o evento pode chegar depois de já ter reaberto
+folha.addEventListener('click', e => { if (e.target === folha) folha.close(); });
+const campo = (r, html) => `<label class="campo">${r}${html}</label>`;
+const campoQuem = q => `<div class="campo" role="radiogroup" aria-label="De quem">De quem<div class="seg">${Object.entries(NOMES).map(([k, n]) => `<label><input type="radio" name="quem" value="${k}" ${k === q ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`;
+const rodape = (id, extra = '') => `<p class="erro" role="alert"></p><button class="botao">Salvar</button>${id ? extra || `<button type="button" class="botao perigo" data-acao="apagar" data-id="${esc(id)}">Apagar</button>` : ''}`;
+
+function formEvento(id, dia) {
+  const e = itens[id]?.dados || { data: v.aba === 'agenda' ? v.dia : hoje(), quem: 'casal' }, rep = e.repete;
+  abrir(id ? 'Editar compromisso' : 'Novo compromisso', `<form data-form="evento" data-id="${esc(id || '')}">
+    ${campo('O quê', `<input name="titulo" required maxlength="120" value="${esc(e.titulo)}">`)}
+    <div class="dupla">${campo(rep ? 'Começa em' : 'Dia', `<input name="data" type="date" required value="${esc(e.data)}">`)}${campo('Hora (opcional)', `<input name="hora" type="time" value="${esc(e.hora)}">`)}</div>
+    <div class="dupla">${campo('Até (opcional)', `<input name="ate" type="date" value="${esc(e.ate)}">`)}${campo('Repete', `<select name="repete">${[['', 'Não'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês'], ['anual', 'Todo ano']].map(([k, n]) => `<option value="${k}" ${k === (rep || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}</div>
+    ${campoQuem(e.quem)}${campo('Observação', `<textarea name="obs" rows="2" maxlength="1000">${esc(e.obs)}</textarea>`)}
+    ${rodape(id, rep ? `<button type="button" class="botao leve" data-acao="pular" data-id="${esc(id)}" data-dia="${esc(dia)}">Tirar só o dia ${fmt(dia, { day: '2-digit', month: '2-digit' })}</button><button type="button" class="botao perigo" data-acao="apagar" data-id="${esc(id)}">Apagar todas as repetições</button>` : '')}</form>`);
+}
+function formBoleto(id) {
+  const b = itens[id]?.dados || { quem: 'casal', vence: v.aba === 'financas' && v.mes !== hoje().slice(0, 7) ? v.mes + '-10' : hoje() };
+  abrir(id ? 'Editar boleto' : 'Novo boleto', `<form data-form="boleto" data-id="${esc(id || '')}">
+    ${campo('Descrição', `<input name="nome" required maxlength="100" placeholder="Aluguel, luz, internet…" value="${esc(b.nome)}">`)}
+    <div class="dupla">${campo('Valor (R$)', `<input name="valor" required inputmode="decimal" placeholder="0,00" value="${b.valor != null ? (b.valor / 100).toFixed(2).replace('.', ',') : ''}">`)}${campo(b.mensal ? 'Primeiro vencimento' : 'Vencimento', `<input name="vence" type="date" required value="${esc(b.vence)}">`)}</div>
+    <label class="opcao"><input type="checkbox" name="mensal" ${b.mensal ? 'checked' : ''}>Repete todo mês</label>${campoQuem(b.quem)}
+    ${campo('Código de barras ou Pix (opcional)', `<textarea name="codigo" rows="2" maxlength="600">${esc(b.codigo)}</textarea>`)}
+    ${b.codigo ? '<button type="button" class="botao leve" data-acao="copiar">Copiar código</button>' : ''}${rodape(id)}</form>`);
+}
+function formDoc(id) {
+  const d = itens[id]?.dados || { quem: eu };
+  abrir(id ? 'Editar documento' : 'Novo documento', `<form data-form="documento" data-id="${esc(id || '')}">
+    ${id ? '' : campo('Arquivo (PDF ou foto)', '<input name="arquivo" type="file" accept="application/pdf,image/*" required>')}
+    ${campo('Nome', `<input name="nome" required maxlength="100" placeholder="CNH, passaporte…" value="${esc(d.nome)}">`)}${campoQuem(d.quem)}${rodape(id)}</form>`);
+}
+function formCompra(id) {
+  const c = itens[id].dados;
+  abrir('Editar item', `<form data-form="compra" data-id="${esc(id)}">${campo('Item', `<input name="nome" required maxlength="80" value="${esc(c.nome)}">`)}${campo('Quantidade', `<input name="qtd" maxlength="12" value="${esc(c.qtd)}">`)}${rodape(id)}</form>`);
+}
+let arquivoAberto = null;
+async function verDoc(id) {
+  const d = itens[id].dados;
+  abrir(esc(d.nome), '<p class="vazio" id="carregando">Abrindo…</p>');
+  const minha = $('#carregando');
+  try {
+    let blob = (await arqLer(id))?.blob;
+    if (!blob) {
+      if (!NUVEM) throw new Error('arquivo ausente');
+      blob = new Blob([await (await nuvem(`/storage/v1/object/authenticated/documentos/${id}`)).arrayBuffer()], { type: d.mime });
+      await arqGravar(id, { blob });   // fica disponível sem internet
+    }
+    if (!minha.isConnected) return;    // fechou antes de carregar
+    urlAberta = URL.createObjectURL(blob);
+    const ext = d.mime === 'application/pdf' ? 'pdf' : (d.mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    arquivoAberto = new File([blob], `${d.nome.replace(/[\\/:*?"<>|]/g, '-')}.${ext}`, { type: d.mime });
+    minha.outerHTML = `<div class="visor">${d.mime === 'application/pdf' ? `<iframe src="${urlAberta}" title="${esc(d.nome)}"></iframe>` : `<img src="${urlAberta}" alt="${esc(d.nome)}">`}</div><button class="botao" data-acao="compartilhar">Abrir ou compartilhar</button>`;
+  } catch (e) { console.warn(e); if (minha.isConnected) minha.textContent = 'Não foi possível abrir. Verifique a internet e tente de novo.'; }
+}
+function ajustes() {
+  const pend = Object.values(itens).filter(i => i.sujo).length;
+  abrir('Ajustes', `<p class="sub">Este celular é da</p><div class="seg">${['kelly', 'isabella'].map(q => `<label><input type="radio" name="eu" value="${q}" ${eu === q ? 'checked' : ''}><span>${NOMES[q]}</span></label>`).join('')}</div>
+    <button class="botao leve" data-acao="foto">Trocar a foto de vocês</button>
+    <p class="sub">Sincronização</p><p class="dica">${!NUVEM ? 'Desligada. Os dados estão só neste aparelho. O LEIA-ME explica como ligar.' : estadoSync === 'erro' ? 'Sem conexão com a nuvem agora. O app tenta de novo sozinho.' : pend ? `${pend} alteração(ões) para enviar.` : 'Tudo sincronizado.'}</p>
+    ${NUVEM ? '<button class="botao leve" data-acao="sincronizar">Sincronizar agora</button><button class="botao perigo" data-acao="sair">Sair deste aparelho</button>' : ''}`);
+}
+async function trocarFoto(arquivo) {
+  try {
+    const url = URL.createObjectURL(arquivo), img = new Image(); img.src = url; await img.decode();
+    const esc1 = Math.min(1, 1100 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = img.width * esc1; c.height = img.height * esc1; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    salvar('capa', { foto: c.toDataURL('image/jpeg', .8) }, 'capa'); folha.close();
+  } catch { avisar('Não consegui abrir essa foto.'); }
+}
+
+/* ---------- ações ---------- */
+const mudar = (id, novo) => salvar(itens[id].tipo, { ...itens[id].dados, ...novo }, id);
+const ACOES = {
+  fechar: () => folha.close(), ajustes,
+  sou: b => { eu = b.dataset.q; gravar('eu', eu); desenhar(); },
+  foto: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && trocarFoto(i.files[0]); i.click(); },
+  'novo-evento': () => formEvento(), evento: b => formEvento(b.dataset.id, b.dataset.dia),
+  'novo-boleto': () => formBoleto(), boleto: b => formBoleto(b.dataset.id),
+  'novo-doc': () => formDoc(), doc: b => formDoc(b.dataset.id), 'ver-doc': b => verDoc(b.dataset.id), compra: b => formCompra(b.dataset.id),
+  'ir-mercado': () => { irPara('mercado'); $('#item').focus(); }, 'ir-financas': () => { v.mes = hoje().slice(0, 7); irPara('financas'); },
+  dia: b => { v.dia = b.dataset.dia; desenhar(); }, hoje: () => { v.dia = hoje(); desenhar(); }, 'ver-mes': () => { v.mesAberto = !v.mesAberto; desenhar(); },
+  'agenda-anda': b => { v.dia = v.mesAberto ? somaMeses(v.dia, +b.dataset.n) : somaDias(v.dia, 7 * b.dataset.n); desenhar(); },
+  mes: b => { v.mes = somaMeses(v.mes + '-01', +b.dataset.n).slice(0, 7); desenhar(); },
+  filtro: b => { v.filtro = b.dataset.f; desenhar(); },
+  marcar: b => mudar(b.dataset.id, { comprado: itens[b.dataset.id].dados.comprado ? null : hoje() }),
+  pagar: b => { const p = itens[b.dataset.id].dados.pagos || {}; mudar(b.dataset.id, { pagos: { ...p, [v.mes]: !p[v.mes] } }); },
+  pular: b => { mudar(b.dataset.id, { excecoes: [...(itens[b.dataset.id].dados.excecoes || []), b.dataset.dia] }); folha.close(); },
+  apagar: async b => {
+    if (!confirm('Apagar de vez? Também some do celular da outra pessoa.')) return;
+    const id = b.dataset.id, doc = itens[id]?.tipo === 'documento'; if (doc) await arqApagar(id); apagar(id); folha.close();
+  },
+  copiar: async b => { try { await navigator.clipboard.writeText(b.form.codigo.value); avisar('Código copiado.'); } catch { avisar('Não consegui copiar.'); } },
+  compartilhar: async () => {
+    if (navigator.canShare?.({ files: [arquivoAberto] })) { try { await navigator.share({ files: [arquivoAberto] }); } catch (e) { if (e.name !== 'AbortError') avisar('Não foi possível compartilhar.'); } }
+    else { const a = document.createElement('a'); a.href = urlAberta; a.download = arquivoAberto.name; a.click(); }
+  },
+  sincronizar: async () => { await sincronizar(); if (folha.open) ajustes(); },
+  sair: async () => {
+    const pend = Object.values(itens).some(i => i.sujo);
+    if (!confirm(pend ? 'Há alterações que ainda não foram enviadas e serão perdidas. Sair mesmo assim?' : 'Sair e remover os dados deste aparelho? Eles continuam na nuvem.')) return;
+    if (sincAtual) await sincAtual;
+    await arq('readwrite', s => s.clear()); localStorage.clear(); location.reload();
+  },
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-acao],[data-aba]'); if (!b) return;
+  if (b.dataset.aba) irPara(b.dataset.aba); else ACOES[b.dataset.acao](b);
+});
+document.addEventListener('input', e => { if (e.target.id === 'busca') { v.busca = e.target.value; $('#docs').innerHTML = listaDocs(); } });
+document.addEventListener('change', e => {
+  if (e.target.name === 'eu') { eu = e.target.value; gravar('eu', eu); desenhar(); }
+  if (e.target.name === 'arquivo') { const n = e.target.form.nome; if (!n.value && e.target.files[0]) n.value = e.target.files[0].name.replace(/\.[^.]+$/, ''); }
+});
+const ENVIOS = {
+  async entrar(f) { try { await autenticar('password', { email: f.email.trim(), password: f.senha }); } catch (e) { throw e.status ? 'E-mail ou senha incorretos.' : 'Sem conexão. Tente de novo.'; } desenhar(); sincronizar(); },
+  evento(f, id) {
+    if (f.ate && f.ate < f.data) throw 'A data final é antes do começo.';
+    salvar('evento', { titulo: f.titulo.trim(), data: f.data, hora: f.hora, ate: f.ate > f.data ? f.ate : '', repete: f.repete, quem: f.quem, obs: f.obs.trim(), excecoes: itens[id]?.dados.excecoes || [] }, id);
+  },
+  boleto(f, id) {
+    const valor = centavos(f.valor); if (!(valor > 0)) throw 'Digite um valor válido, por exemplo 129,90.';
+    const antigo = itens[id]?.dados; let pagos = antigo?.pagos || {};
+    if (antigo && !antigo.mensal && !f.mensal) pagos = { [f.vence.slice(0, 7)]: !!pagos[antigo.vence.slice(0, 7)] }; // mudou de mês: leva o "pago" junto
+    salvar('boleto', { nome: f.nome.trim(), valor, vence: f.vence, mensal: !!f.mensal, quem: f.quem, codigo: f.codigo.trim(), pagos }, id);
+  },
+  async documento(f, id) {
+    if (id) return mudar(id, { nome: f.nome.trim(), quem: f.quem });
+    const a = f.arquivo;
+    if (a.type !== 'application/pdf' && !a.type.startsWith('image/')) throw 'Escolha um PDF ou uma foto.';
+    if (a.size > 20 * 1024 * 1024) throw 'O arquivo passa de 20 MB.';
+    const novo = novoId();
+    try { await arqGravar(novo, { blob: new Blob([await a.arrayBuffer()], { type: a.type }), pendente: true }); } catch { throw 'Não consegui guardar o arquivo neste aparelho.'; }
+    salvar('documento', { nome: f.nome.trim(), quem: f.quem, mime: a.type }, novo);
+    navigator.storage?.persist?.();
+  },
+  compra(f, id) { if (id) mudar(id, { nome: f.nome.trim(), qtd: f.qtd.trim() }); else { $('#item').value = $('#qtd').value = ''; salvar('compra', { nome: f.nome.trim(), qtd: f.qtd.trim(), comprado: null, criado: Date.now() }); $('#item').focus(); } },
+};
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, botao = $('button:not([type=button])', form), erro = $('.erro', form), f = Object.fromEntries(new FormData(form));
+  if ('nome' in f && !f.nome.trim() || 'titulo' in f && !f.titulo.trim()) { if (erro) erro.textContent = 'Preencha o nome.'; return; }
+  if (botao) botao.disabled = true;
+  try { await ENVIOS[form.dataset.form](f, form.dataset.id || undefined); if (folha.contains(form)) folha.close(); }
+  catch (x) { if (typeof x !== 'string') console.error(x); if (erro) erro.textContent = typeof x === 'string' ? x : 'Algo deu errado. Tente de novo.'; }
+  finally { if (botao) botao.disabled = false; }
+});
+
+/* ---------- partida ---------- */
+let diaAtual = hoje();
+function acordar() {
+  if (document.hidden) return;
+  if (diaAtual !== hoje()) { if (v.dia === diaAtual) v.dia = hoje(); diaAtual = hoje(); limparCompras(); desenhar(); }
+  sincronizar();
+}
+limparCompras(); desenhar(); sincronizar();
+document.addEventListener('visibilitychange', acordar);
+addEventListener('online', acordar);
+setInterval(acordar, 15000);
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));

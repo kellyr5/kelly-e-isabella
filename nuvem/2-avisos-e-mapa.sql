@@ -59,7 +59,7 @@ begin
     when 'evento' then t := n || ' marcou um compromisso'; a := 'agenda';
       c := (d->>'titulo') || ' · ' || to_char((d->>'data')::date, 'DD/MM') || case when coalesce(d->>'hora', '') <> '' then ' às ' || (d->>'hora') else '' end;
     when 'compra' then t := n || ' adicionou no mercado'; c := d->>'nome'; a := 'mercado';
-    when 'boleto' then t := n || ' adicionou um boleto'; c := (d->>'nome') || ' · vence ' || to_char((d->>'vence')::date, 'DD/MM'); a := 'financas';
+    when 'boleto' then t := n || ' adicionou uma conta'; c := (d->>'nome') || case when coalesce((d->>'parcelas')::int, 1) > 1 then ' em ' || (d->>'parcelas') || 'x' else '' end || ' · vence ' || to_char((d->>'vence')::date, 'DD/MM'); a := 'financas';
     when 'documento' then t := n || ' guardou um documento'; c := 'Toque para ver'; a := 'documentos';
     else return null;
   end case;
@@ -134,11 +134,12 @@ begin
             if found then perform privado.avisar(privado.destino(i.d->>'quem'), i.d->>'titulo', 'É hoje', ch, 'agenda'); end if;
           end if;
         elsif i.tipo = 'boleto' and l::time between '09:00' and '20:00'
-          and (dia = (i.d->>'vence')::date or ((i.d->>'mensal')::boolean and privado.vezes((i.d->>'vence')::date, dia, 1)))
-          and not coalesce((i.d->'pagos'->>to_char(dia, 'YYYY-MM'))::boolean, false) then
+          and (dia = (i.d->>'vence')::date or (privado.vezes((i.d->>'vence')::date, dia, 1) and ((i.d->>'mensal')::boolean
+            or dia < (i.d->>'vence')::date + make_interval(months => coalesce((i.d->>'parcelas')::int, 1)) - interval '3 days')))
+          and coalesce(i.d->'pagos'->>to_char(dia, 'YYYY-MM'), 'false') in ('false', '') then
           ch := i.id || '|' || dia || '|' || quando_txt;
           insert into privado.enviados (chave) values (ch) on conflict do nothing;
-          if found then perform privado.avisar(privado.destino(i.d->>'quem'), 'Boleto vence ' || quando_txt, i.d->>'nome', ch, 'financas'); end if;
+          if found then perform privado.avisar(privado.destino(i.d->>'quem'), 'Conta vence ' || quando_txt, i.d->>'nome', ch, 'financas'); end if;
         end if;
       end loop;
     exception when others then raise warning 'lembrete %: %', i.id, sqlerrm;

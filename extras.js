@@ -119,7 +119,7 @@ function painelAvisos() {
   if (!NUVEM) return '';
   const b = !podeAvisar() ? `<p class="dica">${ehIphone ? 'No iPhone, instale o app na Tela de Início e abra pelo ícone (iOS 16.4 ou mais novo).' : 'Este navegador não aceita notificações.'}</p>`
     : avisosAqui ? '<p class="dica">Ligadas neste celular.</p><button class="botao leve" data-acao="avisos-teste">Enviar um teste</button><button class="botao leve" data-acao="avisos-off">Desligar neste celular</button>'
-      : '<p class="dica">Compromissos, boletos, novidades da outra e chegada nos lugares.</p><button class="botao" data-acao="avisos-on">Ligar notificações</button>';
+      : '<p class="dica">Compromissos, contas, novidades da outra e chegada nos lugares.</p><button class="botao" data-acao="avisos-on">Ligar notificações</button>';
   return `<p class="sub">Notificações</p>${b}`;
 }
 async function desligarAvisos() {
@@ -153,7 +153,7 @@ async function copiaDeTudo(progresso) {
   const por = (t, fn, ordem) => lista(t).sort((a, b) => String(a.dados[ordem]).localeCompare(String(b.dados[ordem]))).map(i => '- ' + fn(i.dados)).join('\r\n') || '(vazio)';
   arquivos.push(['resumo.txt', txt(['\uFEFFKelly e Isabella: cópia de ' + new Date().toLocaleString('pt-BR'),
     'AGENDA\r\n' + por('evento', e => `${dia(e.data)}${e.hora ? ' ' + e.hora : ''}${e.ate ? ' até ' + dia(e.ate) : ''}  ${e.titulo} (${NOMES[e.quem]})${e.repete ? ', repete ' + e.repete : ''}${e.obs ? ' | ' + e.obs : ''}`, 'data'),
-    'BOLETOS\r\n' + por('boleto', b => `${dia(b.vence)}  ${b.nome}  ${reais(b.valor)} (${NOMES[b.quem]})${b.mensal ? ', todo mês' : ''}, meses pagos: ${Object.keys(b.pagos || {}).filter(m => b.pagos[m]).sort().join(', ') || 'nenhum'}`, 'vence'),
+    'CONTAS E COMPRAS\r\n' + por('boleto', b => `${dia(b.vence)}  ${b.nome}  ${reais(b.valor)} (${NOMES[b.quem]})${b.mensal ? ', todo mês' : b.parcelas > 1 ? `, em ${b.parcelas} parcelas` : ''}, meses pagos: ${Object.keys(b.pagos || {}).filter(m => b.pagos[m]).sort().map(m => m + (nomePagador(b.pagos[m]) ? ` (${nomePagador(b.pagos[m])})` : '')).join(', ') || 'nenhum'}`, 'vence'),
     'MERCADO\r\n' + por('compra', c => `${c.comprado ? '[x]' : '[ ]'} ${c.nome}${c.qtd ? ' (' + c.qtd + ')' : ''}`, 'criado'),
     'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
   arquivos.push(['dados.json', txt(JSON.stringify(Object.values(itens).filter(i => !i.apagado).map(({ id, tipo, dados }) => ({ id, tipo, dados })), null, 1))]);

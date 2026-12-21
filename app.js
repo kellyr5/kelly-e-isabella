@@ -28,6 +28,7 @@ const novoId = () => crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto
 const NOMES = { kelly: 'Kelly', isabella: 'Isabella', casal: 'Casal' };
 const tag = q => `<span class="tag ${q in NOMES ? q : 'casal'}">${NOMES[q] || 'Casal'}</span>`;
 const DESENHOS = {
+  festa: '<path d="M12 4l2.400 5 5.600.700-4.100 3.800 1.100 5.500-5-2.700-5 2.700 1.100-5.500L4 9.700 9.600 9z"/>',
   inicio: '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>', agenda: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
   documentos: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
   mercado: '<path d="M4 10h16l-1.6 9H5.600zM8 10l3-6M16 10l-3-6M9.500 13.500v2.500M14.500 13.500v2.500"/>',
@@ -164,6 +165,28 @@ function ocorrencias(ini, fim) {
   }
   return saida.sort((a, b) => (a.d + (a.e.hora || '')).localeCompare(b.d + (b.e.hora || '')) || a.e.titulo.localeCompare(b.e.titulo));
 }
+// Datas comemorativas do Brasil, calculadas para qualquer ano ("!" = feriado nacional)
+const FIXAS = { '01-01': '!Ano-Novo', '03-08': 'Dia da Mulher', '04-21': '!Tiradentes', '05-01': '!Dia do Trabalho', '06-12': 'Dia dos Namorados', '06-24': 'São João', '06-28': 'Dia do Orgulho LGBT+', '07-20': 'Dia do Amigo',
+  '09-07': '!Independência do Brasil', '10-12': '!Nossa Senhora Aparecida e Dia das Crianças', '10-15': 'Dia dos Professores', '10-31': 'Halloween', '11-02': '!Finados', '11-15': '!Proclamação da República', '11-20': '!Consciência Negra',
+  '12-24': 'Véspera de Natal', '12-25': '!Natal', '12-31': 'Véspera de Ano-Novo' };
+function pascoa(a) {
+  const c = Math.floor(a / 100), n = a % 19, k = Math.floor((c - 17) / 25);
+  let i = (c - Math.floor(c / 4) - Math.floor((c - k) / 3) + 19 * n + 15) % 30;
+  i -= Math.floor(i / 28) * (1 - Math.floor(i / 28) * Math.floor(29 / (i + 1)) * Math.floor((21 - n) / 11));
+  const l = i - (a + Math.floor(a / 4) + i + 2 - c + Math.floor(c / 4)) % 7, m = 3 + Math.floor((l + 40) / 44);
+  return `${a}-${p2(m)}-${p2(l + 28 - 31 * Math.floor(m / 4))}`;
+}
+const segundoDomingo = (a, m) => `${a}-${p2(m)}-${p2(8 + (7 - new Date(a, m - 1, 1).getDay()) % 7)}`;
+const datasDoAno = {};
+function comemorativas(ini, fim) {
+  const saida = [];
+  for (let a = +ini.slice(0, 4); a <= +fim.slice(0, 4); a++) {
+    datasDoAno[a] ||= (p => [...Object.entries(FIXAS).map(([d, n]) => [`${a}-${d}`, n]), [somaDias(p, -47), 'Carnaval'], [somaDias(p, -46), 'Quarta-feira de Cinzas'], [somaDias(p, -2), '!Sexta-feira Santa'], [p, 'Páscoa'], [somaDias(p, 60), 'Corpus Christi'],
+      [segundoDomingo(a, 5), 'Dia das Mães'], [segundoDomingo(a, 8), 'Dia dos Pais']].map(([d, n]) => ({ d, nome: n.replace('!', ''), feriado: n[0] === '!' })).sort((x, y) => x.d.localeCompare(y.d)))(pascoa(a));
+    saida.push(...datasDoAno[a].filter(x => x.d >= ini && x.d <= fim));
+  }
+  return saida;
+}
 const PAGADORES = [['kelly', 'Kelly'], ['isabella', 'Isabella'], ['casal', 'As duas']];
 const nomePagador = q => (PAGADORES.find(p => p[0] === q) || [])[1];
 const valorParcela = (total, n, k) => Math.floor(total / n) + (k === 1 ? total % n : 0); // os centavos que sobram vão na primeira
@@ -196,6 +219,7 @@ const ABAS = { inicio: 'Início', agenda: 'Agenda', documentos: 'Documentos', me
 const cab = (n, titulo, acao, rotulo) => `<div class="cab"><span class="ic">${ic(n)}</span><h2>${titulo}</h2>${acao ? `<button class="mais" data-acao="${acao}" aria-label="${rotulo}">${ic('mais')}</button>` : ''}</div>`;
 const linhaEvento = o => `<button class="linha" data-acao="evento" data-id="${esc(o.id)}" data-dia="${o.d}"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span>
   <span class="corpo">${esc(o.e.titulo)}<small>${semana(o.d)} · ${o.f > o.d ? `até ${fmt(o.f, { day: 'numeric', month: 'short' }).replace('.', '')}` : o.e.hora ? esc(o.e.hora) : 'Dia inteiro'}</small></span>${tag(o.e.quem)}</button>`;
+const linhaData = o => `<div class="linha festiva"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span><span class="corpo">${o.nome}<small>${semana(o.d)}${o.feriado ? ' · Feriado nacional' : ''}</small></span>${ic('festa')}</div>`;
 const linhaCompra = i => `<div class="linha ${i.dados.comprado ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!i.dados.comprado}" data-acao="marcar" data-id="${esc(i.id)}"><span class="check">${i.dados.comprado ? ic('check') : ''}</span>
   <span class="corpo">${esc(i.dados.nome)}</span>${i.dados.qtd ? `<small>${esc(i.dados.qtd)}</small>` : ''}${i.dados.por in NOMES ? tag(i.dados.por) : ''}</button><button class="ico" data-acao="compra" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`;
 const soma = (l, pago) => l.filter(x => x.pago === pago).reduce((s, x) => s + x.valor, 0);
@@ -204,10 +228,10 @@ const totais = l => `<div class="totais"><div>Em aberto<b>${reais(soma(l, false)
 
 const TELAS = {
   inicio() {
-    const foto = itens.capa?.dados?.foto, prox = ocorrencias(hoje(), somaDias(hoje(), 180)).slice(0, 3), falta = compras().filter(i => !i.dados.comprado).sort((a, b) => a.dados.criado - b.dados.criado), grupos = porCategoria(falta), docs = lista('documento').length;
+    const foto = itens.capa?.dados?.foto, prox = ocorrencias(hoje(), somaDias(hoje(), 180)).slice(0, 3), festa = comemorativas(hoje(), somaDias(hoje(), 120))[0], emDias = difDias(hoje(), festa.d), falta = compras().filter(i => !i.dados.comprado).sort((a, b) => a.dados.criado - b.dados.criado), grupos = porCategoria(falta), docs = lista('documento').length;
     return `<button class="capa" data-acao="foto" aria-label="Trocar a foto de vocês">${foto ? `<img src="${esc(foto)}" alt="">` : '<span class="mono">K &amp; I<small>Toque para colocar uma foto de vocês</small></span>'}
       <span class="leg"><span>${fmt(hoje(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><b>Kelly e Isabella</b></span></button>
-    <section class="cartao">${cab('agenda', 'Agenda', 'novo-evento', 'Novo compromisso')}${prox.length ? '<p class="sub">Próximos compromissos</p>' + prox.map(linhaEvento).join('') : '<p class="vazio">Nenhum compromisso marcado.</p>'}<button class="link" data-aba="agenda">Ver agenda ›</button></section>
+    <section class="cartao">${cab('agenda', 'Agenda', 'novo-evento', 'Novo compromisso')}${prox.length ? '<p class="sub">Próximos compromissos</p>' + prox.map(linhaEvento).join('') : '<p class="vazio">Nenhum compromisso marcado.</p>'}<p class="sub">Próxima data: ${festa.nome}, ${emDias === 0 ? 'hoje' : emDias === 1 ? 'amanhã' : `em ${emDias} dias`}</p><button class="link" data-aba="agenda">Ver agenda ›</button></section>
     <section class="cartao">${cab('mercado', 'Mercado', 'ir-mercado', 'Adicionar item')}${falta.length ? `<p class="sub">Para comprar · ${falta.length}</p>` + (categorias().length ? `<div class="desliza" id="desliza" tabindex="0" role="group" aria-label="Categorias do mercado">${grupos.map(([n, l]) => `<div><h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>${l.slice(0, 4).map(linhaCompra).join('')}${l.length > 4 ? `<p class="dica">e mais ${l.length - 4}</p>` : ''}</div>`).join('')}</div>${grupos.length > 1 ? '<p class="dica">Arraste para o lado para ver as outras categorias.</p>' : ''}` : falta.slice(0, 4).map(linhaCompra).join('')) : '<p class="vazio">Nada para comprar.</p>'}<button class="link" data-aba="mercado">Ver lista ›</button></section>
     <section class="cartao">${cab('financas', 'Finanças', 'novo-boleto', 'Nova conta ou compra')}<p class="sub">${mesAno(hoje())}</p>${totais(boletosDoMes(hoje().slice(0, 7)))}<button class="link" data-acao="ir-financas">Ver finanças ›</button></section>
     <section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}<button class="link" data-aba="documentos">${docs ? `Ver ${docs} documento${docs > 1 ? 's' : ''} ›` : 'Guardar o primeiro documento ›'}</button></section>`;
@@ -215,15 +239,15 @@ const TELAS = {
   agenda() {
     const d0 = data(v.dia), ini = v.mesAberto ? somaDias(iso(new Date(d0.getFullYear(), d0.getMonth(), 1, 12)), -new Date(d0.getFullYear(), d0.getMonth(), 1).getDay()) : somaDias(v.dia, -d0.getDay());
     const fimMes = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0, 12)), n = v.mesAberto ? Math.ceil((difDias(ini, fimMes) + 1) / 7) * 7 : 7;
-    const dias = Array.from({ length: n }, (_, k) => somaDias(ini, k)), visiveis = ocorrencias(ini, dias[n - 1]);
+    const dias = Array.from({ length: n }, (_, k) => somaDias(ini, k)), visiveis = ocorrencias(ini, dias[n - 1]), festas = new Map(comemorativas(ini, dias[n - 1]).map(x => [x.d, x.nome]));
     let mes = '';
-    const linhas = ocorrencias(v.dia, somaMeses(v.dia, 6)).map(o => { const m = mesAno(o.d), t = m === mes ? '' : `<p class="sub">${m}</p>`; mes = m; return t + linhaEvento(o); }).join('');
+    const ate = somaMeses(v.dia, 6), linhas = [...comemorativas(v.dia, ate), ...ocorrencias(v.dia, ate)].sort((a, b) => a.d.localeCompare(b.d)).map(o => { const m = mesAno(o.d), t = m === mes ? '' : `<p class="sub">${m}</p>`; mes = m; return t + (o.nome ? linhaData(o) : linhaEvento(o)); }).join('');
     const passo = v.mesAberto ? 'mês' : 'semana';
     return `<section class="cartao">${cab('agenda', 'Agenda', 'novo-evento', 'Novo compromisso')}
       <div class="nav"><button data-acao="agenda-anda" data-n="-1" aria-label="Voltar ${passo}">${ic('antes')}</button><b>${mesAno(v.dia)}</b><button data-acao="agenda-anda" data-n="1" aria-label="Avançar ${passo}">${ic('depois')}</button></div>
-      <div class="grade">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<i>${x}</i>`).join('')}${dias.map(d => `<button data-acao="dia" data-dia="${d}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}" class="${d === v.dia ? 'sel' : ''} ${d === hoje() ? 'hoje' : ''} ${v.mesAberto && d.slice(0, 7) !== v.dia.slice(0, 7) ? 'fora' : ''} ${visiveis.some(o => o.d <= d && o.f >= d) ? 'tem' : ''}">${data(d).getDate()}</button>`).join('')}</div>
+      <div class="grade">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<i>${x}</i>`).join('')}${dias.map(d => `<button data-acao="dia" data-dia="${d}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}${festas.has(d) ? ', ' + festas.get(d) : ''}" class="${festas.has(d) ? 'festa' : ''} ${d === v.dia ? 'sel' : ''} ${d === hoje() ? 'hoje' : ''} ${v.mesAberto && d.slice(0, 7) !== v.dia.slice(0, 7) ? 'fora' : ''} ${visiveis.some(o => o.d <= d && o.f >= d) ? 'tem' : ''}">${data(d).getDate()}</button>`).join('')}</div>
       <div class="nav"><button data-acao="hoje">Hoje</button><button data-acao="ver-mes">${v.mesAberto ? 'Ver semana' : 'Ver mês'}</button></div></section>
-    <section class="cartao">${linhas || '<p class="vazio">Nada marcado a partir deste dia.</p>'}</section>`;
+    <section class="cartao">${linhas}</section>`;
   },
   documentos() {
     return `<section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}

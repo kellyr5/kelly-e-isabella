@@ -51,6 +51,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .grade i{font-style:normal;font-size:12px;color:var(--suave);padding:4px 0}
 .grade button{position:relative;height:44px;display:grid;place-items:center;border-radius:13px;font-variant-numeric:tabular-nums}
 .grade .fora{color:#77727f}.grade .hoje{font-weight:750;color:var(--casal)}
+.grade .festa{background:var(--casal-f);color:#96304a}.festiva .corpo{color:#96304a}.festiva svg{color:var(--casal);width:20px;height:20px;margin-right:6px}
 .grade .sel{background:var(--acao);color:#fff}
 .grade .tem::after{content:"";position:absolute;bottom:5px;width:5px;height:5px;border-radius:50%;background:currentColor}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}

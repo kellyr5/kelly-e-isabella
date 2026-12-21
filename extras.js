@@ -182,9 +182,9 @@ Object.assign(ACOES, {
     try {
       const modo = +$('input[name=modo]:checked', folha).value, senha = await rpc('rastreio_ligar');
       if ($('#conectar')) $('#conectar').innerHTML = `<p class="dica">O OwnTracks vem com a configuração por link bloqueada. Libere uma vez:</p>
-        <ol class="passos"><li>Abra o OwnTracks e aceite as permissões.</li><li>${ehIphone ? 'Toque no (i) no canto e entre em <b>Settings</b> (Ajustes).' : 'No menu ☰, entre em <b>Preferences</b> (Preferências) e depois em <b>Advanced</b> (Avançado).'}</li><li>Ligue <b>Allow external configuration</b> e confirme em <b>Enable</b>.</li><li>Volte aqui e toque no botão abaixo.</li></ol>
+        <ol class="passos"><li>Abra o OwnTracks e aceite as permissões.</li><li>${ehIphone ? 'Toque no (i) no canto, entre em <b>Settings</b> e, perto do fim da lista, em <b>Remote Control</b>.' : 'No menu ☰, entre em <b>Preferences</b> (Preferências) e depois em <b>Remote Control</b>.'}</li><li>Ligue <b>Allow external configuration</b> e confirme.</li><li>Volte aqui e toque no botão abaixo.</li></ol>
         <a class="botao" href="${esc(linkOwnTracks(senha, modo))}">Abrir no OwnTracks</a><p class="dica">Confirme a importação e toque em enviar a localização dentro dele. Depois, desligue de novo o <b>Allow external configuration</b>.</p>
-        <details><summary>Não abriu? Configure à mão</summary><p class="dica">No OwnTracks, em ${ehIphone ? 'Settings' : 'Preferences > Connection'}, escolha o modo <b>HTTP</b> e cole:</p>
+        <details><summary>Não abriu? Configure à mão</summary><p class="dica">No OwnTracks, em ${ehIphone ? 'Settings' : 'Preferences > Connection (Ligação)'}, escolha o modo <b>HTTP</b>${ehIphone ? ', ligue <b>Authentication</b>' : ''} e cole:</p>
         ${[['Endereço (URL)', `${FUNCAO}/local`], ['Usuário (Username)', eu], ['Senha (Password)', senha]].map(([n, t]) => `<button class="botao leve" data-acao="copiar-texto" data-t="${esc(t)}">Copiar ${n}</button>`).join('')}</details>`;
       buscarMapa();
     } catch (e) { console.warn(e); b.disabled = false; if ($('.erro', folha)) $('.erro', folha).textContent = 'Não consegui gerar. Verifique a internet.'; }

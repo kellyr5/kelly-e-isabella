@@ -52,4 +52,4 @@ Abra pelo ícone, entre com a sua conta e escolha quem está usando.
 
 ## OwnTracks não abre pelo link
 
-Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue **Allow external configuration** nas configurações do OwnTracks, importe e desligue de novo.
+Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue **Allow external configuration** em *Remote Control*, nas configurações do OwnTracks, importe e desligue de novo.

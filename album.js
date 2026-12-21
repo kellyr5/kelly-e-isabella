@@ -23,7 +23,7 @@ function montarCarrossel() {
 }
 function buscarAlbum(forcar) {
   const link = linkAlbum(); if (!link || !NUVEM || !sessao) return Promise.resolve();
-  if (!forcar && album?.link === link && Date.now() - album.em < 12 * 36e5) return Promise.resolve();
+  if (!forcar && album?.link === link && Date.now() - album.em < 36e5) return Promise.resolve();
   return buscandoAlbum ??= rpc('album', { link }).then(fotos => {
     const nova = album?.link !== link; album = { link, fotos: (fotos || []).filter(fotoValida), em: Date.now() }; gravar('album', album); if (nova && v.aba === 'inicio') desenhar();
   }).finally(() => { buscandoAlbum = null; });
@@ -45,7 +45,7 @@ setInterval(() => { // passa sozinho
 }, 5000);
 setInterval(() => { if (!document.hidden) buscarAlbum().catch(() => {}); }, 60000);
 ACOES.foto = () => abrir('Fotos do início', `<form data-form="album">${campo('Link do álbum do Google Fotos', `<input name="link" type="url" inputmode="url" placeholder="https://photos.app.goo.gl/…" value="${esc(linkAlbum())}">`)}
-  <p class="dica">No Google Fotos, abra o álbum, toque em compartilhar e crie um link. Qualquer pessoa com o link vê o álbum. Aparecem até umas 300 fotos, em ordem aleatória.</p><p class="erro" role="alert"></p><button class="botao">${linkAlbum() ? 'Salvar e misturar de novo' : 'Usar este álbum'}</button></form>
+  <p class="dica">No Google Fotos, abra o álbum, toque em compartilhar e crie um link. Qualquer pessoa com o link vê o álbum. As fotos aparecem em ordem aleatória, e as novas entram sozinhas.</p><p class="erro" role="alert"></p><button class="botao">${linkAlbum() ? 'Salvar e misturar de novo' : 'Usar este álbum'}</button></form>
   <button class="botao leve" data-acao="foto-unica">Usar uma foto só</button>`);
 ACOES['foto-unica'] = () => escolher({ accept: 'image/*' }, async ([a]) => { if (linkAlbum()) apagar('album'); await trocarFoto(a); });
 ENVIOS.album = async f => {

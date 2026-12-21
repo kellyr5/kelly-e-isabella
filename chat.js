@@ -10,6 +10,7 @@ Object.assign(DESENHOS, {
   tocar: '<path d="M8 5l11 7-11 7z"/>', pausar: '<path d="M8 5v14M16 5v14"/>',
   camera: '<path d="M4 8h4l1.500-3h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
   galeria: '<rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M5 17l4.500-5 3.500 3.500 2.500-2.500 4 4"/><circle cx="15" cy="9" r="1.300"/>',
+  relogio: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3 2"/>',
   lixeira: '<path d="M5 7h14M10 4h4M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/>',
 });
 let conversa = ler('conversa', []), aEnviar = ler('aEnviar', []), temMais = false, erroChat = false, chatOcupado = null, filaOcupada = null, comAnexo = true;
@@ -63,7 +64,7 @@ function htmlAnexo(m) {
 }
 function pintarChat(descer) {
   const el = $('#msgs'); if (!el) return;
-  const noFim = descer || el.scrollHeight - el.scrollTop - el.clientHeight < 80, altura = el.scrollHeight, topo = el.scrollTop, novos = []; let dia = '';
+  const noFim = descer || Date.now() < (el.descendo || 0) || el.scrollHeight - el.scrollTop - el.clientHeight < 80, altura = el.scrollHeight, topo = el.scrollTop, novos = []; let dia = '';
   if (temMais) novos.push(['mais', '<button class="link" data-acao="mais-msgs">Ver anteriores</button>']);
   const ids = new Set(conversa.map(m => m.id));
   for (const m of [...conversa, ...aEnviar.filter(m => !ids.has(m.id))]) {
@@ -71,24 +72,29 @@ function pintarChat(descer) {
     if (d !== dia) novos.push(['dia' + d, `<p class="dia-chat">${d === hoje() ? 'Hoje' : d === somaDias(hoje(), -1) ? 'Ontem' : fmt(d, { day: 'numeric', month: 'long', year: 'numeric' })}</p>`]);
     dia = d;
     const rodapeMsg = m.erro ? `não foi enviada <button data-acao="reenviar" data-id="${id}">tentar de novo</button> <button data-acao="descartar-msg" data-id="${id}">descartar</button>`
-      : pend ? 'enviando…' : hm(m.em) + (minha ? ` <button data-acao="apagar-msg" data-id="${id}" aria-label="Apagar mensagem">apagar</button>` : '');
-    novos.push([m.id, `<div class="msg ${minha ? 'minha ' + eu : ''} ${m.anexo ? 'com-anexo' : ''}">${htmlAnexo(m)}${m.texto ? `<span>${comLinks(m.texto)}</span>` : ''}<small>${rodapeMsg}</small></div>`]);
+      : hm(m.em) + (pend ? `<i class="sinal" role="img" aria-label="enviando">${ic('relogio')}</i>` : minha ? `<i class="sinal" role="img" aria-label="enviada">${ic('check')}</i> <button data-acao="apagar-msg" data-id="${id}" aria-label="Apagar mensagem">apagar</button>` : '');
+    const corpo = `<div class="msg ${minha ? 'minha ' + eu : ''} ${m.anexo ? 'com-anexo' : ''}">${htmlAnexo(m)}${m.texto ? `<span>${comLinks(m.texto)}</span>` : ''}`;
+    novos.push([m.id, `${corpo}<small>${rodapeMsg}</small></div>`, corpo, rodapeMsg]);
   }
   const recado = !NUVEM ? 'O chat precisa da nuvem ligada.' : erroChat ? 'Sem conexão com o chat. Tentando de novo…' : conversa.length || aEnviar.length ? '' : 'Mande a primeira mensagem 💜';
   if (recado) novos.push(['recado', `<p class="vazio">${recado}</p>`]);
   // só troca o que mudou, para não cortar um áudio tocando nem piscar as fotos
-  const antes = new Map([...el.children].map(n => [n.chave, n])); let aqui = el.firstElementChild;
-  for (const [chave, html] of novos) {
+  const antes = new Map([...el.children].map(n => [n.chave, n])); let aqui = el.firstElementChild, entrou = false;
+  for (const [chave, html, corpo, pe] of novos) {
     const n = antes.get(chave);
+    if (n && corpo && n.corpo === corpo && n.html !== html) { n.lastElementChild.innerHTML = pe; n.html = html; }   // de "enviando" para "enviada" sem piscar
     if (n && n.html === html && n.isConnected) { while (aqui && aqui !== n) { const x = aqui.nextElementSibling; aqui.remove(); aqui = x; } if (aqui === n) { aqui = n.nextElementSibling; continue; } }
-    const t = document.createElement('template'); t.innerHTML = html; const novo = t.content.firstElementChild; novo.chave = chave; novo.html = html;
+    const t = document.createElement('template'); t.innerHTML = html; const novo = t.content.firstElementChild; novo.chave = chave; novo.html = html; novo.corpo = corpo;
+    if (el.pintado && corpo && !aqui && !n) { novo.classList.add('entra'); entrou = true; }
     el.insertBefore(novo, aqui);
     const foto = novo.querySelector('[data-foto]');
     if (foto) { const u = urls.get(acharMsg(foto.dataset.foto)?.anexo.caminho); if (u) foto.src = u; else observador.observe(foto); }
   }
   while (aqui) { const x = aqui.nextElementSibling; aqui.remove(); aqui = x; }
   pintarSom();
-  const fim = noFim ? el.scrollHeight : descer === false ? topo + el.scrollHeight - altura : topo; if (el.scrollTop !== fim) el.scrollTop = fim;
+  const fim = noFim ? el.scrollHeight : descer === false ? topo + el.scrollHeight - altura : topo; if (noFim && el.pintado && (entrou || Date.now() < el.descendo) && !matchMedia('(prefers-reduced-motion:reduce)').matches) { if (entrou) el.descendo = Date.now() + 400; el.scrollTo({ top: fim, behavior: 'smooth' }); }
+  else if (el.scrollTop !== fim) el.scrollTop = fim;
+  el.pintado = true;
   if (naTela() && conversa.length) { gravar('lido', conversa.at(-1).em); fecharAvisos('chat'); selo(); }
 }
 function selo() {

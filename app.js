@@ -181,6 +181,10 @@ const volta = i => { const c = itens[i.dados.cat]; return !!c && !c.apagado && !
 const compras = () => lista('compra').filter(i => !i.dados.comprado || i.dados.comprado >= hoje() || volta(i));
 const categorias = () => lista('categoria').sort((a, b) => a.dados.nome.localeCompare(b.dados.nome, 'pt-BR'));
 const catAtual = () => { const c = itens[ler('cat', '')]; return c && c.tipo === 'categoria' && !c.apagado ? c.id : ''; };   // onde entram os próximos itens
+function porCategoria(l) { // [nome, itens], só as que têm itens
+  const cats = categorias();
+  return [...cats.map(k => [k.dados.nome, l.filter(i => i.dados.cat === k.id)]), ['Sem categoria', l.filter(i => !cats.some(k => k.id === i.dados.cat))]].filter(g => g[1].length);
+}
 function limparCompras() { // só com os dados em dia: a categoria pode ter mudado no outro celular
   if (NUVEM && estadoSync !== 'ok') return;
   for (const i of lista('compra')) if (i.dados.comprado && i.dados.comprado < hoje() && !volta(i) && (!i.dados.cat || itens[i.dados.cat])) apagar(i.id);
@@ -200,11 +204,11 @@ const totais = l => `<div class="totais"><div>Em aberto<b>${reais(soma(l, false)
 
 const TELAS = {
   inicio() {
-    const foto = itens.capa?.dados?.foto, prox = ocorrencias(hoje(), somaDias(hoje(), 180)).slice(0, 3), falta = compras().filter(i => !i.dados.comprado), docs = lista('documento').length;
+    const foto = itens.capa?.dados?.foto, prox = ocorrencias(hoje(), somaDias(hoje(), 180)).slice(0, 3), falta = compras().filter(i => !i.dados.comprado).sort((a, b) => a.dados.criado - b.dados.criado), grupos = porCategoria(falta), docs = lista('documento').length;
     return `<button class="capa" data-acao="foto" aria-label="Trocar a foto de vocês">${foto ? `<img src="${esc(foto)}" alt="">` : '<span class="mono">K &amp; I<small>Toque para colocar uma foto de vocês</small></span>'}
       <span class="leg"><span>${fmt(hoje(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><b>Kelly e Isabella</b></span></button>
     <section class="cartao">${cab('agenda', 'Agenda', 'novo-evento', 'Novo compromisso')}${prox.length ? '<p class="sub">Próximos compromissos</p>' + prox.map(linhaEvento).join('') : '<p class="vazio">Nenhum compromisso marcado.</p>'}<button class="link" data-aba="agenda">Ver agenda ›</button></section>
-    <section class="cartao">${cab('mercado', 'Mercado', 'ir-mercado', 'Adicionar item')}${falta.length ? `<p class="sub">Para comprar · ${falta.length}</p>` + falta.slice(0, 4).map(linhaCompra).join('') : '<p class="vazio">Nada para comprar.</p>'}<button class="link" data-aba="mercado">Ver lista ›</button></section>
+    <section class="cartao">${cab('mercado', 'Mercado', 'ir-mercado', 'Adicionar item')}${falta.length ? `<p class="sub">Para comprar · ${falta.length}</p>` + (categorias().length ? `<div class="desliza" id="desliza" tabindex="0" role="group" aria-label="Categorias do mercado">${grupos.map(([n, l]) => `<div><h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>${l.slice(0, 4).map(linhaCompra).join('')}${l.length > 4 ? `<p class="dica">e mais ${l.length - 4}</p>` : ''}</div>`).join('')}</div>${grupos.length > 1 ? '<p class="dica">Arraste para o lado para ver as outras categorias.</p>' : ''}` : falta.slice(0, 4).map(linhaCompra).join('')) : '<p class="vazio">Nada para comprar.</p>'}<button class="link" data-aba="mercado">Ver lista ›</button></section>
     <section class="cartao">${cab('financas', 'Finanças', 'novo-boleto', 'Nova conta ou compra')}<p class="sub">${mesAno(hoje())}</p>${totais(boletosDoMes(hoje().slice(0, 7)))}<button class="link" data-acao="ir-financas">Ver finanças ›</button></section>
     <section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}<button class="link" data-aba="documentos">${docs ? `Ver ${docs} documento${docs > 1 ? 's' : ''} ›` : 'Guardar o primeiro documento ›'}</button></section>`;
   },
@@ -228,7 +232,7 @@ const TELAS = {
   },
   mercado() {
     const c = compras().sort((a, b) => a.dados.criado - b.dados.criado), falta = c.filter(i => !i.dados.comprado), ok = c.filter(i => i.dados.comprado), cats = categorias(), atual = catAtual();
-    const grupos = [...cats.map(k => [k.dados.nome, falta.filter(i => i.dados.cat === k.id)]), ['Sem categoria', falta.filter(i => !cats.some(k => k.id === i.dados.cat))]].filter(g => g[1].length);
+    const grupos = porCategoria(falta);
     return `<section class="cartao">${cab('mercado', 'Mercado')}
       <form class="add" data-form="compra"><input id="item" name="nome" placeholder="Adicionar item" aria-label="Item" required maxlength="80" autocomplete="off" enterkeyhint="done"><input id="qtd" name="qtd" placeholder="Qtd" aria-label="Quantidade" maxlength="12" autocomplete="off"><button class="mais verde" aria-label="Adicionar">${ic('mais')}</button></form>
       <div class="cats" role="group" aria-label="Categoria dos próximos itens">${cats.length ? [['', 'Sem categoria'], ...cats.map(k => [k.id, k.dados.nome])].map(([id, n]) => `<button data-acao="cat" data-id="${esc(id)}" aria-pressed="${id === atual}">${esc(n)}</button>`).join('') : ''}<button class="nova" data-acao="nova-cat">+ Categoria</button></div>
@@ -256,12 +260,13 @@ let desenhar = function () {   // o extras.js acrescenta o mapa
   const tela = $('#tela'), entrar = NUVEM && !sessao, inicial = entrar || !eu;
   document.body.classList.toggle('sem-abas', inicial);
   // preserva o que estiver sendo digitado quando a sincronização redesenha a tela
-  const ativo = document.activeElement, foco = tela.contains(ativo) && ativo.id, digitado = Object.fromEntries([...tela.querySelectorAll('input[id]')].map(e => [e.id, e.value]));
+  const rolagem = $('#desliza')?.scrollLeft, ativo = document.activeElement, foco = tela.contains(ativo) && ativo.id, digitado = Object.fromEntries([...tela.querySelectorAll('input[id]')].map(e => [e.id, e.value]));
   if (entrar) tela.innerHTML = `<section class="cartao"><form data-form="entrar"><div class="cab"><h2>Entrar</h2></div><label class="campo">E-mail<input id="email" name="email" type="email" autocomplete="username" required></label><label class="campo">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="botao">Entrar</button></form></section>`;
   else if (!eu) tela.innerHTML = `<section class="cartao"><div class="cab"><h2>Quem está usando este celular?</h2></div><button class="botao" data-acao="sou" data-q="kelly">Kelly</button><button class="botao" data-acao="sou" data-q="isabella">Isabella</button></section>`;
   else tela.innerHTML = TELAS[v.aba]();
   for (const [id, valor] of Object.entries(digitado)) { const e = document.getElementById(id); if (e) e.value = valor; }
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
+  if (rolagem && $('#desliza')) $('#desliza').scrollLeft = rolagem;
   $('#abas').innerHTML = Object.entries(ABAS).map(([k, n]) => `<button data-aba="${k}" ${v.aba === k ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
 };
 function irPara(aba) { v.aba = aba; if (aba === 'mapa') pessoas = null; desenhar(); scrollTo(0, 0); }

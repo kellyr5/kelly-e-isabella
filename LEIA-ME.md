@@ -33,7 +33,7 @@ Abra pelo ícone, entre com a sua conta e escolha quem está usando.
 
 ## Bom saber
 
-- A foto do topo muda tocando nela e aparece nos dois celulares.
+- O topo do início pode ter uma foto só ou um álbum compartilhado do Google Fotos (rodar o `nuvem/5-album.sql`). O link fica nos dados de vocês, nunca neste repositório. Quem tiver o link do álbum consegue vê-lo.
 - O ícone é "K&I". Para usar uma foto, substitua os três PNG da pasta `icones` (mesmos nomes, imagens quadradas) antes de instalar.
 - As mudanças chegam ao outro celular em até 15 segundos com o app aberto, ou assim que ele for aberto.
 - Sem internet, o app abre e guarda o que você fizer para enviar depois. Um documento abre sem internet se já foi aberto antes naquele aparelho.
@@ -52,7 +52,7 @@ Abra pelo ícone, entre com a sua conta e escolha quem está usando.
 - Fotos, vídeos, áudios e ligações: rodar também o `nuvem/4-midia-e-ligacoes.sql`.
 - As mensagens ficam no Supabase, sem criptografia de ponta a ponta. Cada uma só apaga as próprias.
 - Limite de 50 MB por arquivo. O plano gratuito guarda 1 GB no total, somando documentos e conversa: apagar uma mensagem apaga também o arquivo.
-- **Chamadas:** em `ligacao.js`, por WebRTC. Som e imagem vão direto entre os celulares. Em algumas redes de celular isso é bloqueado; para resolver, é preciso um servidor TURN, informado em `gelo` no `config.js`. Com o app fechado, a chamada chega como notificação, sem toque contínuo.
+- **Chamadas:** em `ligacao.js`, por WebRTC. Som e imagem vão direto entre os celulares. Em algumas redes de celular isso é bloqueado; para resolver, é preciso um servidor TURN, informado em `gelo` no `config.js`. O botão de minimizar abre a janela flutuante, quando o celular aceita. Com o app fechado, a chamada chega como notificação, sem toque contínuo.
 
 ## OwnTracks não abre pelo link
 

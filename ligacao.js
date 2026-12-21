@@ -2,6 +2,7 @@
 /* Chamadas de voz e vídeo (WebRTC). A nuvem só apresenta um celular ao outro; som e imagem vão direto entre eles. */
 Object.assign(DESENHOS, {
   mudo: '<path d="M9 9v2a3 3 0 005 2.200M15 10V6a3 3 0 00-5.800-1M5 11a7 7 0 0011 5.700M19 11a7 7 0 01-.7 3M12 18v3M4 4l16 16"/>',
+  minimizar: '<path d="M4 5h16v14H4zM12 12h5v4h-5z"/>',
   virar: '<path d="M4 12a8 8 0 0113.500-5.800L20 9M20 4v5h-5M20 12a8 8 0 01-13.500 5.800L4 15M4 20v-5h5"/>',
 });
 const GELO = CFG.gelo || [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
@@ -11,11 +12,34 @@ const caminhoLig = id => `/rest/v1/chamadas?id=eq.${encodeURIComponent(id)}`;
 const mudarLig = async (id, corpo, filtro = '', opcoes = {}) => (await nuvem(caminhoLig(id) + filtro, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(corpo), ...opcoes })).json();
 function telaLigacao(tocandoAqui) {
   const b = (acao, icone, nome, classe = '') => `<button class="${classe}" data-acao="${acao}" aria-label="${nome}">${ic(icone)}<small>${nome}</small></button>`;
-  painel.innerHTML = `<video id="video-dela" autoplay playsinline></video><video id="video-meu" autoplay playsinline muted hidden></video>
+  painel.innerHTML = `${tocandoAqui ? '' : `<button class="lig-min" data-acao="lig-minimizar" aria-label="Minimizar">${ic('minimizar')}</button><button class="lig-abrir" data-acao="lig-abrir" aria-label="Voltar para a chamada"></button>`}<video id="video-dela" autoplay playsinline></video><video id="video-meu" autoplay playsinline muted hidden></video>
     <div class="lig-topo"><span class="av ${lig.com}">${NOMES[lig.com][0]}</span><h2>${NOMES[lig.com]}</h2><p id="lig-estado" role="status">${tocandoAqui ? (lig.video ? 'Chamada de vídeo' : 'Chamada de voz') : 'Chamando…'}</p></div>
     <div class="lig-botoes">${tocandoAqui ? b('recusar', 'telefone', 'Recusar', 'fim') + b('atender', lig.video ? 'video' : 'telefone', 'Atender', 'sim')
       : b('lig-mudo', 'microfone', 'Microfone') + (lig.video ? b('lig-camera', 'video', 'Câmera') + b('lig-virar', 'virar', 'Virar') : '') + b('desligar', 'telefone', 'Desligar', 'fim')}</div>`;
-  painel.hidden = false; painel.classList.toggle('com-video', !!lig.video);
+  painel.hidden = false; painel.classList.toggle('com-video', !!lig.video); painel.classList.remove('mini');
+}
+/* Minimizar: dentro do app vira um cartão; fora dele, uma janela flutuante sobre os outros aplicativos (quando o celular aceita). */
+function cartaoVoz(minha) { // a janela flutuante só mostra vídeo; na chamada de voz, desenha um
+  if (minha.cartao) return minha.cartao;
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 320; c.height = 320;
+  minha.desenhar = () => {
+    x.fillStyle = '#17141a'; x.fillRect(0, 0, 320, 320); x.fillStyle = minha.com === 'kelly' ? '#6d3fa0' : '#0b6e6a'; x.beginPath(); x.arc(160, 120, 70, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '600 70px sans-serif'; x.fillText(NOMES[minha.com][0], 160, 145); x.font = '30px sans-serif'; x.fillText(NOMES[minha.com], 160, 235); x.fillText(minha.desde ? minSeg((Date.now() - minha.desde) / 1000) : 'Chamando…', 160, 280);
+  };
+  minha.desenhar(); const el = minha.cartao = Object.assign(document.createElement('video'), { muted: true, playsInline: true, className: 'cartao-voz', srcObject: c.captureStream() });
+  painel.append(el); el.play().catch(() => {}); minha.pinta = setInterval(minha.desenhar, 1000); return el;
+}
+async function flutuar() {
+  const minha = lig, el = minha && (minha.video ? $('#video-dela') : cartaoVoz(minha));
+  if (!el || !document.pictureInPictureEnabled || document.pictureInPictureElement) return false;
+  try {
+    if (!el.dataset.pip) { el.dataset.pip = 1; el.addEventListener('leavepictureinpicture', () => { if (lig === minha && !document.hidden) painel.classList.remove('mini'); }); }
+    await el.requestPictureInPicture(); if (lig !== minha) document.exitPictureInPicture().catch(() => {}); return true;
+  } catch (e) { console.warn('flutuar', e); return false; }
+}
+function prepararFlutuar(minha) { // alguns celulares já abrem a janela sozinhos ao trocar de aplicativo
+  const el = minha.video ? $('#video-dela') : cartaoVoz(minha); if (el) el.autoPictureInPicture = true;
+  for (const [acao, fn] of [['enterpictureinpicture', flutuar], ['hangup', () => ACOES.desligar()]]) try { navigator.mediaSession?.setActionHandler(acao, fn); } catch { /* sem suporte */ }
 }
 const dizer = t => { const e = $('#lig-estado'); if (e) e.textContent = t; };
 function toque(ligado, recebendo) { // toca enquanto chama
@@ -40,7 +64,7 @@ async function prepararLig(minha) {
   pc.ontrack = e => { dela.addTrack(e.track); const el = $('#video-dela'); if (el) { el.srcObject = dela; el.play().catch(() => {}); } };
   pc.onconnectionstatechange = () => {
     if (lig !== minha) return; const s = pc.connectionState; clearTimeout(minha.queda);
-    if (s === 'connected') { toque(false); if (!minha.desde) { minha.desde = Date.now(); clearTimeout(minha.prazo); minha.relogio = setInterval(() => { if (pc.connectionState === 'connected') dizer(minSeg((Date.now() - minha.desde) / 1000)); }, 1000); telaAcesa(minha); } dizer(minSeg((Date.now() - minha.desde) / 1000)); painel.classList.add('ligada'); }
+    if (s === 'connected') { toque(false); if (!minha.desde) { minha.desde = Date.now(); clearTimeout(minha.prazo); minha.relogio = setInterval(() => { if (pc.connectionState === 'connected') dizer(minSeg((Date.now() - minha.desde) / 1000)); }, 1000); telaAcesa(minha); prepararFlutuar(minha); } dizer(minSeg((Date.now() - minha.desde) / 1000)); painel.classList.add('ligada'); }
     else if (s === 'disconnected') { dizer('Reconectando…'); minha.queda = setTimeout(() => encerrar('fim', 'A conexão caiu.'), 20000); }
     else if (s === 'failed') encerrar('fim', minha.desde ? 'A conexão caiu.' : 'As duas redes não conseguiram se conectar. Tentem no Wi-Fi ou usem a ligação comum.');
   };
@@ -94,7 +118,8 @@ async function atender() {
 }
 function encerrar(estado, recado) {
   const minha = lig; if (!minha) return; lig = null; toque(false); clearTimeout(minha.prazo); clearTimeout(minha.queda); clearInterval(minha.relogio);
-  minha.pc?.close(); minha.fluxo?.getTracks().forEach(t => t.stop()); minha.trava?.release().catch(() => {});
+  minha.pc?.close(); minha.fluxo?.getTracks().forEach(t => t.stop()); minha.trava?.release().catch(() => {}); clearInterval(minha.pinta); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+  for (const acao of ['enterpictureinpicture', 'hangup']) try { navigator.mediaSession?.setActionHandler(acao, null); } catch { /* sem suporte */ }
   painel.hidden = true; painel.innerHTML = ''; painel.className = ''; fecharAvisos('chamada'); if (recado) avisar(recado);
   if (estado && (minha.criada || minha.criando)) Promise.resolve(minha.criando).then(() => mudarLig(minha.id, { estado }, '', { keepalive: true })).catch(e => console.warn(e));
 }
@@ -108,6 +133,8 @@ Object.assign(ACOES, {
     <form data-form="telefone">${campo(`Número de ${NOMES[outraPessoa()]} para ligação comum`, `<input name="tel" type="tel" maxlength="20" placeholder="(35) 99999-9999" value="${esc(itens['tel-' + outraPessoa()]?.dados.tel)}">`)}<p class="erro" role="alert"></p><button class="botao leve">Salvar número</button></form>`),
   'ligar-net': () => { folha.close(); ligar(false); }, 'ligar-video': () => ligar(true), atender: () => { atender(); },
   recusar: () => encerrar('recusada'), desligar: () => encerrar(lig?.liguei && !lig.respondida ? 'perdida' : 'fim'),
+  'lig-minimizar': async () => { painel.classList.add('mini'); if (lig?.desde && !await flutuar() && lig) avisar('Chamada minimizada. Neste celular ela não flutua sobre os outros aplicativos.'); },
+  'lig-abrir': () => { painel.classList.remove('mini'); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); },
   'lig-mudo': b => { const t = lig?.fluxo?.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; b.classList.toggle('off', !t.enabled); b.innerHTML = `${ic(t.enabled ? 'microfone' : 'mudo')}<small>${t.enabled ? 'Microfone' : 'Mudo'}</small>`; b.setAttribute('aria-label', t.enabled ? 'Desligar microfone' : 'Ligar microfone'); },
   'lig-camera': b => { const t = lig?.fluxo?.getVideoTracks()[0]; if (!t) return; t.enabled = !t.enabled; b.classList.toggle('off', !t.enabled); $('#video-meu').hidden = !t.enabled; },
   'lig-virar': async b => {
@@ -122,7 +149,7 @@ Object.assign(ACOES, {
 });
 ENVIOS.telefone = f => { const tel = f.tel.replace(/[^\d+]/g, ''); if (tel && tel.length < 8) throw 'Confira o número, com DDD.'; salvar('telefone', { tel }, 'tel-' + outraPessoa()); };
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.chegou === 'chamada') verLigacao(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { verLigacao(); if (lig?.desde) telaAcesa(lig); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (lig?.desde) flutuar(); } else { verLigacao(); if (lig?.desde) telaAcesa(lig); } });
 addEventListener('pagehide', () => { if (lig && !lig.toca) encerrar(lig.liguei && !lig.respondida ? 'perdida' : 'fim'); });
 let voltasLig = 0;
 setInterval(() => { if (!document.hidden && (naTela() || ++voltasLig % 5 === 0)) verLigacao(); }, 3000);

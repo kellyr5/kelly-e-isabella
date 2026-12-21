@@ -51,6 +51,7 @@ Abra pelo ícone, entre com a sua conta e escolha quem está usando.
 - Código em `chat.js`; tabela, permissões e aviso de mensagem em `nuvem/3-chat.sql` (rodar depois do `2-avisos-e-mapa.sql`).
 - Fotos, vídeos, áudios e ligações: rodar também o `nuvem/4-midia-e-ligacoes.sql`.
 - As mensagens ficam no Supabase, sem criptografia de ponta a ponta. Cada uma só apaga as próprias.
+- Um risco: a mensagem chegou à nuvem. Dois riscos: a outra abriu a conversa (rodar o `nuvem/6-leitura.sql`).
 - Limite de 50 MB por arquivo. O plano gratuito guarda 1 GB no total, somando documentos e conversa: apagar uma mensagem apaga também o arquivo.
 - **Chamadas:** em `ligacao.js`, por WebRTC. Som e imagem vão direto entre os celulares. Em algumas redes de celular isso é bloqueado; para resolver, é preciso um servidor TURN, informado em `gelo` no `config.js`. O botão de minimizar abre a janela flutuante, quando o celular aceita. Com o app fechado, a chamada chega como notificação, sem toque contínuo.
 

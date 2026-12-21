@@ -11,9 +11,11 @@ Object.assign(DESENHOS, {
   camera: '<path d="M4 8h4l1.500-3h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
   galeria: '<rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M5 17l4.500-5 3.500 3.500 2.500-2.500 4 4"/><circle cx="15" cy="9" r="1.300"/>',
   relogio: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3 2"/>',
+  lida: '<path d="M2.500 12.500l4.500 4.500 8.500-9.500M11.500 16.500l.5.500 8.500-9.500"/>',
   lixeira: '<path d="M5 7h14M10 4h4M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/>',
 });
 let conversa = ler('conversa', []), aEnviar = ler('aEnviar', []), temMais = false, erroChat = false, chatOcupado = null, filaOcupada = null, comAnexo = true;
+let leu = ler('leu', ''), marquei = '', temLeitura = true;   // até onde a outra leu; até onde já avisei que li
 const PAGINA = 50, LIMITE = 50 * 1024 * 1024;   // 50 MB por arquivo: limite do plano gratuito
 const colunas = () => 'select=id,de,texto,em' + (comAnexo ? ',anexo' : '');
 const outraPessoa = () => eu === 'kelly' ? 'isabella' : 'kelly';
@@ -72,7 +74,7 @@ function pintarChat(descer) {
     if (d !== dia) novos.push(['dia' + d, `<p class="dia-chat">${d === hoje() ? 'Hoje' : d === somaDias(hoje(), -1) ? 'Ontem' : fmt(d, { day: 'numeric', month: 'long', year: 'numeric' })}</p>`]);
     dia = d;
     const rodapeMsg = m.erro ? `não foi enviada <button data-acao="reenviar" data-id="${id}">tentar de novo</button> <button data-acao="descartar-msg" data-id="${id}">descartar</button>`
-      : hm(m.em) + (pend ? `<i class="sinal" role="img" aria-label="enviando">${ic('relogio')}</i>` : minha ? `<i class="sinal" role="img" aria-label="enviada">${ic('check')}</i> <button data-acao="apagar-msg" data-id="${id}" aria-label="Apagar mensagem">apagar</button>` : '');
+      : hm(m.em) + (pend ? `<i class="sinal" role="img" aria-label="enviando">${ic('relogio')}</i>` : minha ? `${leu && new Date(m.em) <= new Date(leu) ? `<i class="sinal lida" role="img" aria-label="lida">${ic('lida')}</i>` : `<i class="sinal" role="img" aria-label="recebida">${ic('check')}</i>`} <button data-acao="apagar-msg" data-id="${id}" aria-label="Apagar mensagem">apagar</button>` : '');
     const corpo = `<div class="msg ${minha ? 'minha ' + eu : ''} ${m.anexo ? 'com-anexo' : ''}">${htmlAnexo(m)}${m.texto ? `<span>${comLinks(m.texto)}</span>` : ''}`;
     novos.push([m.id, `${corpo}<small>${rodapeMsg}</small></div>`, corpo, rodapeMsg]);
   }
@@ -127,10 +129,17 @@ function enviarFila() {
     }
   })().finally(() => { filaOcupada = null; });
 }
+async function leituras() { // só com o chat aberto: avisa o que li e vê até onde a outra leu
+  if (!temLeitura || !naTela()) return;
+  const dela = conversa.filter(m => m.de !== eu).at(-1)?.em || '', minha = conversa.filter(m => m.de === eu).at(-1)?.em, avisar = dela && dela !== marquei;
+  if (!avisar && !(minha && !(leu && new Date(minha) <= new Date(leu)))) return;
+  try { const r = await rpc('chat_li', { ate: avisar ? dela : null }); if (avisar) marquei = dela; if (r && r !== leu) { leu = r; gravar('leu', leu); } }
+  catch (e) { if (e.status === 404) temLeitura = false; else console.warn('leitura', e); }
+}
 function buscarChat() {
   if (!NUVEM || !sessao) return Promise.resolve();
   return chatOcupado ??= (async () => {
-    const antes = JSON.stringify([conversa, aEnviar, temMais, erroChat]);
+    const antes = JSON.stringify([conversa, aEnviar, temMais, erroChat, leu]);
     try {
       const fila = enviarFila(); if (!aEnviar.some(m => m.anexo && !m.enviado && !m.erro)) await fila;   // um vídeo subindo não segura a conversa
       const idas = new Set(aEnviar.filter(m => m.enviado).map(m => m.id));
@@ -140,7 +149,8 @@ function buscarChat() {
       conversa = [...velhas, ...novas]; erroChat = false; gravar('conversa', novas);
       if (idas.size) { aEnviar = aEnviar.filter(m => !idas.has(m.id)); gravar('aEnviar', aEnviar); }
     } catch (e) { if (e.status === 400 && comAnexo) comAnexo = false; else erroChat = true; console.warn('chat', e); }   // banco ainda sem a parte de mídia
-    if (JSON.stringify([conversa, aEnviar, temMais, erroChat]) !== antes) { if (noChat()) pintarChat(); selo(); }
+    if (!erroChat) await leituras();
+    if (JSON.stringify([conversa, aEnviar, temMais, erroChat, leu]) !== antes) { if (noChat()) pintarChat(); selo(); }
   })().finally(() => { chatOcupado = null; });
 }
 function porNaFila(texto, anexo) {

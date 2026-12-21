@@ -1,5 +1,5 @@
 // Rede primeiro, cópia guardada quando estiver sem internet. Só arquivos do próprio app.
-const CACHE = 'casal-v6';
+const CACHE = 'casal-v7';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'extras.js', 'chat.js', 'ligacao.js', 'album.js', 'config.js', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
@@ -15,11 +15,22 @@ self.addEventListener('fetch', e => {
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
 
-// Notificações
+// Notificações. As mensagens do chat se juntam numa só, uma por linha, até ela ser aberta ou dispensada.
+let fila = Promise.resolve();   // uma de cada vez, para duas mensagens seguidas não se perderem
+async function mostrar(d) {
+  let titulo = d.titulo || 'Kelly e Isabella', corpo = d.corpo || '', extra = {};
+  if (d.tag === 'chat') {
+    const antes = (await self.registration.getNotifications({ tag: 'chat' })).at(-1)?.data;
+    const linhas = [...(antes?.linhas || []), corpo].slice(-8), total = (antes?.total || 0) + 1;
+    extra = { linhas, total };
+    if (total > 1) { titulo += ` · ${total} mensagens`; corpo = linhas.join('\n'); }
+  }
+  await self.registration.showNotification(titulo, { body: corpo, tag: d.tag, renotify: !!d.tag, icon: 'icones/icone-192.png', lang: 'pt-BR', ...(d.tag === 'chamada' && { requireInteraction: true, vibrate: [500, 250, 500, 250, 500, 250, 500] }), data: { aba: d.aba || 'inicio', ...extra } });
+}
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch { /* sem conteúdo */ }
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => cs.forEach(c => c.postMessage({ chegou: d.tag }))));
-  e.waitUntil(self.registration.showNotification(d.titulo || 'Kelly e Isabella', { body: d.corpo || '', tag: d.tag, renotify: !!d.tag, icon: 'icones/icone-192.png', lang: 'pt-BR', ...(d.tag === 'chamada' && { requireInteraction: true, vibrate: [500, 250, 500, 250, 500, 250, 500] }), data: { aba: d.aba || 'inicio' } }));
+  e.waitUntil(fila = fila.catch(() => {}).then(() => mostrar(d)));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

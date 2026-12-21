@@ -52,9 +52,16 @@ Abra pelo ícone, entre com a sua conta e escolha quem está usando.
 - Fotos, vídeos, áudios e ligações: rodar também o `nuvem/4-midia-e-ligacoes.sql`.
 - As mensagens ficam no Supabase, sem criptografia de ponta a ponta. Cada uma só apaga as próprias.
 - Um risco: a mensagem chegou à nuvem. Dois riscos: a outra abriu a conversa (rodar o `nuvem/6-leitura.sql`).
+- Puxar a mensagem para a direita responde; segurar seleciona (rodar o `nuvem/7-respostas.sql`).
 - Limite de 50 MB por arquivo. O plano gratuito guarda 1 GB no total, somando documentos e conversa: apagar uma mensagem apaga também o arquivo.
 - **Chamadas:** em `ligacao.js`, por WebRTC. Som e imagem vão direto entre os celulares. Em algumas redes de celular isso é bloqueado; para resolver, é preciso um servidor TURN, informado em `gelo` no `config.js`. O botão de minimizar abre a janela flutuante, quando o celular aceita. Com o app fechado, a chamada chega como notificação, sem toque contínuo.
 
 ## OwnTracks não abre pelo link
 
 Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue **Allow external configuration** em *Remote Control*, nas configurações do OwnTracks, importe e desligue de novo.
+
+## Segurança
+
+- Conferência do banco: rode o `nuvem/8-seguranca.sql` (esperado: 2 contas liberadas e o resto 0).
+- Celular perdido: Ajustes > "Perdi um celular: sair de todos os aparelhos", e troque a senha.
+- Trocou de projeto no Supabase? Atualize também o endereço na linha Content-Security-Policy do `index.html`.

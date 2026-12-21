@@ -12,12 +12,16 @@ Object.assign(DESENHOS, {
   galeria: '<rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M5 17l4.500-5 3.500 3.500 2.500-2.500 4 4"/><circle cx="15" cy="9" r="1.300"/>',
   relogio: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3 2"/>',
   lida: '<path d="M2.500 12.500l4.500 4.500 8.500-9.500M11.500 16.500l.5.500 8.500-9.500"/>',
+  responder: '<path d="M9 6l-5 5 5 5M4 11h9a6 6 0 016 6v2"/>',
+  copiar: '<rect x="8" y="8" width="12" height="12" rx="2.500"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   lixeira: '<path d="M5 7h14M10 4h4M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/>',
 });
 let conversa = ler('conversa', []), aEnviar = ler('aEnviar', []), temMais = false, erroChat = false, chatOcupado = null, filaOcupada = null, comAnexo = true;
 let leu = ler('leu', ''), marquei = '', semLeituraAte = 0;   // até onde a outra leu; até onde já avisei que li
+let semRespostaAte = 0;   // banco ainda sem a coluna das respostas: tenta de novo depois
+const comResposta = () => Date.now() >= semRespostaAte;
 const PAGINA = 50, LIMITE = 50 * 1024 * 1024;   // 50 MB por arquivo: limite do plano gratuito
-const colunas = () => 'select=id,de,texto,em' + (comAnexo ? ',anexo' : '');
+const colunas = () => 'select=id,de,texto,em' + (comAnexo ? ',anexo' : '') + (comResposta() ? ',resposta' : '');
 const outraPessoa = () => eu === 'kelly' ? 'isabella' : 'kelly';
 const noChat = () => v.aba === 'chat' && !!$('#msgs'), naTela = () => noChat() && !document.hidden;
 const hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -28,14 +32,15 @@ const ROTULO = { imagem: 'Foto', video: 'Vídeo', audio: 'Áudio', arquivo: 'Arq
 
 TELAS.chat = () => `<div class="chat"><div class="chat-topo"><button class="ico" data-acao="sair-chat" aria-label="Voltar">${ic('antes')}</button><span class="av ${outraPessoa()}">${NOMES[outraPessoa()][0]}</span><h2>${NOMES[outraPessoa()]}</h2>
     <button class="ico" data-acao="ligar-video" aria-label="Chamada de vídeo">${ic('video')}</button><button class="ico" data-acao="ligar-voz" aria-label="Chamada de voz">${ic('telefone')}</button><button class="ico" data-acao="menu-chat" aria-label="Opções da conversa">${ic('menu')}</button></div>
-  <div id="msgs" role="log" aria-label="Mensagens"></div>
+  <div class="chat-topo sel-topo"><button class="ico" data-acao="sel-fim" aria-label="Cancelar seleção">${ic('fechar')}</button><h2 id="sel-n" role="status"></h2><button class="ico" id="sel-responder" data-acao="sel-responder" aria-label="Responder">${ic('responder')}</button><button class="ico" id="sel-copiar" data-acao="sel-copiar" aria-label="Copiar">${ic('copiar')}</button><button class="ico" id="sel-apagar" data-acao="sel-apagar" aria-label="Apagar">${ic('lixeira')}</button></div>
+  <div id="msgs" role="log" aria-label="Mensagens"></div><div id="citacao" hidden></div>
   <form class="escrever" data-form="mensagem"><button type="button" class="ico" data-acao="anexar" aria-label="Anexar">${ic('clipe')}</button><textarea id="texto" name="texto" rows="1" maxlength="2000" placeholder="Mensagem" aria-label="Mensagem"></textarea>
     <span class="gravando" role="status">Gravando <b id="tempo-audio">0:00</b></span><button type="button" class="ico" id="descartar" data-acao="descartar-audio" aria-label="Descartar áudio">${ic('lixeira')}</button>
     <button type="button" class="mais" id="gravar" data-acao="gravar" aria-label="Gravar áudio">${ic('microfone')}</button><button class="mais" id="enviar" aria-label="Enviar">${ic('enviar')}</button></form></div>`;
 const desenharComMapa = desenhar;
 desenhar = function () {
   if (noChat() && sessao && eu) { pintarChat(); return; }   // não mexe no que está sendo digitado ou gravado
-  descartarAudio(); tocador.pause();
+  descartarAudio(); tocador.pause(); selecionadas.clear(); respondendo = null;
   desenharComMapa();
   document.body.classList.toggle('no-chat', noChat());
   if (noChat()) { usarFundo(); pintarChat(true); buscarChat(); }
@@ -75,7 +80,7 @@ function pintarChat(descer) {
     dia = d;
     const rodapeMsg = m.erro ? `não foi enviada <button data-acao="reenviar" data-id="${id}">tentar de novo</button> <button data-acao="descartar-msg" data-id="${id}">descartar</button>`
       : hm(m.em) + (pend ? `<i class="sinal" role="img" aria-label="enviando">${ic('relogio')}</i>` : minha ? `${leu && new Date(m.em) <= new Date(leu) ? `<i class="sinal lida" role="img" aria-label="lida">${ic('lida')}</i>` : `<i class="sinal" role="img" aria-label="recebida">${ic('check')}</i>`} <button data-acao="apagar-msg" data-id="${id}" aria-label="Apagar mensagem">apagar</button>` : '');
-    const corpo = `<div class="msg ${minha ? 'minha ' + eu : ''} ${m.anexo ? 'com-anexo' : ''}">${htmlAnexo(m)}${m.texto ? `<span>${comLinks(m.texto)}</span>` : ''}`;
+    const corpo = `<div class="msg ${minha ? 'minha ' + eu : ''} ${m.anexo ? 'com-anexo' : ''}">${htmlCita(m.resposta)}${htmlAnexo(m)}${m.texto ? `<span>${comLinks(m.texto)}</span>` : ''}`;
     novos.push([m.id, `${corpo}<small>${rodapeMsg}</small></div>`, corpo, rodapeMsg]);
   }
   const recado = !NUVEM ? 'O chat precisa da nuvem ligada.' : erroChat ? 'Sem conexão com o chat. Tentando de novo…' : conversa.length || aEnviar.length ? '' : 'Mande a primeira mensagem 💜';
@@ -93,7 +98,7 @@ function pintarChat(descer) {
     if (foto) { const u = urls.get(acharMsg(foto.dataset.foto)?.anexo.caminho); if (u) foto.src = u; else observador.observe(foto); }
   }
   while (aqui) { const x = aqui.nextElementSibling; aqui.remove(); aqui = x; }
-  pintarSom();
+  pintarSom(); pintarSelecao();
   const fim = noFim ? el.scrollHeight : descer === false ? topo + el.scrollHeight - altura : topo; if (noFim && el.pintado && (entrou || Date.now() < el.descendo) && !matchMedia('(prefers-reduced-motion:reduce)').matches) { if (entrou) el.descendo = Date.now() + 400; el.scrollTo({ top: fim, behavior: 'smooth' }); }
   else if (el.scrollTop !== fim) el.scrollTop = fim;
   el.pintado = true;
@@ -119,10 +124,11 @@ function enviarFila() {
             await arqGravar(m.anexo.caminho, { blob: a.blob });
           }
         }
-        await nuvem('/rest/v1/mensagens?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: m.id, texto: m.texto, ...(m.anexo && { anexo: m.anexo }) }) });
+        await nuvem('/rest/v1/mensagens?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id: m.id, texto: m.texto, ...(m.anexo && { anexo: m.anexo }), ...(m.resposta && comResposta() && { resposta: m.resposta }) }) });
         m.enviado = true;
       } catch (e) {
-        console.warn('envio', e); if (![400, 403, 413, 415].includes(e.status)) break;   // sem internet: tenta depois
+        console.warn('envio', e); if (e.status === 400 && m.resposta && comResposta()) { semRespostaAte = Date.now() + 60000; avisar('Enviada sem a citação: falta preparar as respostas no Supabase.'); continue; }
+        if (![400, 403, 413, 415].includes(e.status)) break;   // sem internet: tenta depois
         m.erro = true; if (noChat()) pintarChat();
       }
       gravar('aEnviar', aEnviar);
@@ -148,13 +154,13 @@ function buscarChat() {
       if (!velhas.length) temMais = novas.length === PAGINA;
       conversa = [...velhas, ...novas]; erroChat = false; gravar('conversa', novas);
       if (idas.size) { aEnviar = aEnviar.filter(m => !idas.has(m.id)); gravar('aEnviar', aEnviar); }
-    } catch (e) { if (e.status === 400 && comAnexo) comAnexo = false; else erroChat = true; console.warn('chat', e); }   // banco ainda sem a parte de mídia
+    } catch (e) { if (e.status === 400 && comResposta()) semRespostaAte = Date.now() + 60000; else if (e.status === 400 && comAnexo) comAnexo = false; else erroChat = true; console.warn('chat', e); }   // banco ainda sem a parte de mídia
     if (!erroChat) await leituras();
     if (JSON.stringify([conversa, aEnviar, temMais, erroChat, leu]) !== antes) { if (noChat()) pintarChat(); selo(); }
   })().finally(() => { chatOcupado = null; });
 }
 function porNaFila(texto, anexo) {
-  aEnviar.push({ id: novoId(), de: eu, texto, em: new Date().toISOString(), ...(anexo && { anexo }) }); gravar('aEnviar', aEnviar); pintarChat(true);
+  aEnviar.push({ id: novoId(), de: eu, texto, em: new Date().toISOString(), ...(anexo && { anexo }), ...(respondendo && { resposta: respondendo }) }); gravar('aEnviar', aEnviar); responder(null); pintarChat(true);
   Promise.all([chatOcupado, filaOcupada]).then(buscarChat).then(() => filaOcupada).then(buscarChat);
 }
 async function mandarArquivo(blob, dados, texto = '') {
@@ -252,6 +258,71 @@ function pararAudio(mandar) {
 }
 function descartarAudio() { if (grav) pararAudio(false); }
 
+/* ---------- responder e selecionar ---------- */
+let respondendo = null; const selecionadas = new Set();
+const citar = m => ({ id: m.id, de: m.de, t: [...`${m.anexo ? ROTULO[m.anexo.tipo] + ' ' : ''}${m.texto}`.trim()].slice(0, 140).join('') });
+const htmlCita = r => r && r.de in NOMES ? `<button type="button" class="cita ${r.de}" data-acao="ver-citada" data-id="${esc(String(r.id))}"><b>${r.de === eu ? 'Você' : NOMES[r.de]}</b><span>${esc(String(r.t || ''))}</span></button>` : '';
+function responder(m) {
+  respondendo = m ? citar(m) : null; const el = $('#citacao'), l = $('#msgs'); if (!el) return;
+  const noFim = l.scrollHeight - l.scrollTop - l.clientHeight < 80;
+  el.hidden = !m; el.innerHTML = m ? `${htmlCita(respondendo)}<button type="button" class="ico" data-acao="sem-citar" aria-label="Cancelar resposta">${ic('fechar')}</button>` : '';
+  if (m) { if (noFim) l.scrollTop = l.scrollHeight; $('#texto').focus(); }
+}
+const naLista = id => [...$('#msgs')?.children || []].find(n => n.chave === id);
+async function verCitada(id) {
+  for (let i = 0, n = -1; i < 10 && !naLista(id) && temMais && n !== conversa.length; i++) { n = conversa.length; await ACOES['mais-msgs'](); }
+  const el = naLista(id); if (!el) return avisar('Essa mensagem foi apagada ou é antiga demais.');
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('entra', 'acha'); void el.offsetWidth; el.classList.add('acha');
+}
+const marcadas = () => [...conversa, ...aEnviar].filter((m, k, l) => selecionadas.has(m.id) && l.findIndex(x => x.id === m.id) === k);
+function pintarSelecao() {
+  const l = marcadas(), n = l.length; if (n !== selecionadas.size) { selecionadas.clear(); l.forEach(m => selecionadas.add(m.id)); }
+  $('.chat')?.classList.toggle('selecionando', !!n); for (const el of $('#msgs')?.children || []) if (el.corpo) el.classList.toggle('sel', selecionadas.has(el.chave));
+  if (!n) return; const naNuvem = new Set(conversa.map(m => m.id));
+  $('#sel-n').textContent = n === 1 ? '1 selecionada' : `${n} selecionadas`; $('#sel-responder').hidden = n > 1; $('#sel-copiar').hidden = !l.some(m => m.texto); $('#sel-apagar').hidden = !l.every(m => m.de === eu && naNuvem.has(m.id));
+}
+function marcar(id) { if (!selecionadas.delete(id)) selecionadas.add(id); navigator.vibrate?.(15); pintarSelecao(); }
+function desmarcar() { const havia = selecionadas.size > 0; selecionadas.clear(); pintarSelecao(); return havia; }
+desfazerNoChat = desmarcar;
+async function apagarMsgs(ids) {
+  if (!confirm(ids.length > 1 ? `Apagar ${ids.length} mensagens para as duas?` : 'Apagar esta mensagem para as duas?')) return;
+  try {
+    for (const id of ids) {
+      const a = acharMsg(id)?.anexo; await nuvem(`/rest/v1/mensagens?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }); conversa = conversa.filter(m => m.id !== id);
+      if (a) { await arqApagar(a.caminho); await nuvem(`/storage/v1/object/documentos/${a.caminho}`, { method: 'DELETE' }).catch(e => console.warn(e)); }
+    }
+  } catch { avisar('Não consegui apagar.'); }
+  pintarChat(); buscarChat();
+}
+// Dedo: puxar para a direita responde; segurar seleciona. Mouse: botão direito seleciona.
+let dedo = null, engolir = 0;   // engolir: o toque que terminou um gesto não conta como clique
+const soltarDedo = () => { if (!dedo) return; clearTimeout(dedo.espera); const n = dedo.n; if (dedo.puxa) { n.classList.add('solta'); n.classList.remove('puxa'); n.style.transform = ''; setTimeout(() => n.classList.remove('solta'), 220); } dedo = null; };
+document.addEventListener('pointerdown', e => {
+  engolir = 0; if (dedo) return soltarDedo(); const n = e.target.closest?.('#msgs > .msg'); if (!n || e.pointerType === 'mouse') return;
+  const meu = dedo = { n, pid: e.pointerId, x: e.clientX, y: e.clientY, d: 0 };
+  if (!selecionadas.size) meu.espera = setTimeout(() => { if (dedo === meu && n.isConnected) { dedo = null; engolir = Date.now() + 5000; marcar(n.chave); } }, 450);
+});
+document.addEventListener('pointermove', e => {
+  if (dedo?.pid !== e.pointerId) return; const dx = e.clientX - dedo.x, dy = Math.abs(e.clientY - dedo.y);
+  if (!dedo.puxa) {
+    if (Math.max(Math.abs(dx), dy) < 10) return; clearTimeout(dedo.espera);
+    if (dx < dy || selecionadas.size || acharMsg(dedo.n.chave)?.erro) { dedo = null; return; }
+    dedo.puxa = true; dedo.n.classList.remove('entra'); dedo.n.classList.add('puxa'); try { dedo.n.setPointerCapture(e.pointerId); } catch { /* o dedo já saiu */ }
+  }
+  const d = Math.max(0, Math.min(80, dx - 10)); if (d >= 50 && dedo.d < 50) navigator.vibrate?.(10); dedo.d = d;
+  dedo.n.style.transform = `translateX(${d}px)`; dedo.n.style.setProperty('--p', Math.min(1, d / 50));
+});
+document.addEventListener('pointerup', e => {
+  if (dedo?.pid !== e.pointerId) return; const { puxa, d, n } = dedo; soltarDedo(); if (!puxa) return;
+  engolir = Date.now() + 400; if (d >= 50) { const m = acharMsg(n.chave); if (m) responder(m); }
+});
+document.addEventListener('pointercancel', e => { if (dedo?.pid === e.pointerId) soltarDedo(); });
+document.addEventListener('contextmenu', e => { const n = e.target.closest?.('#msgs > .msg'); if (!n) return; e.preventDefault(); if (e.pointerType === 'mouse') marcar(n.chave); });
+document.addEventListener('click', e => {
+  const n = e.target.closest?.('#msgs > .msg'), comeu = Date.now() < engolir; engolir = 0; if (!n || (!comeu && !selecionadas.size)) return;
+  e.preventDefault(); e.stopPropagation(); if (!comeu) marcar(n.chave);
+}, true);
+
 /* ---------- fundo da conversa (só neste celular) ---------- */
 let fundoUrl = null;
 async function usarFundo() {
@@ -268,14 +339,11 @@ Object.assign(ACOES, {
       conversa = [...l, ...conversa]; temMais = l.length === PAGINA; pintarChat(false);
     } catch { avisar('Não consegui carregar. Verifique a internet.'); }
   },
-  'apagar-msg': async b => {
-    if (!confirm('Apagar esta mensagem para as duas?')) return;
-    const id = b.dataset.id, a = acharMsg(id)?.anexo;
-    try {
-      await nuvem(`/rest/v1/mensagens?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }); conversa = conversa.filter(m => m.id !== id); pintarChat(); buscarChat();
-      if (a) { await arqApagar(a.caminho); await nuvem(`/storage/v1/object/documentos/${a.caminho}`, { method: 'DELETE' }).catch(e => console.warn(e)); }
-    } catch { avisar('Não consegui apagar.'); }
-  },
+  'apagar-msg': b => apagarMsgs([b.dataset.id]),
+  'sel-fim': () => desmarcar(), 'sel-apagar': () => apagarMsgs([...selecionadas]),
+  'sel-responder': () => { const m = acharMsg([...selecionadas][0]); desmarcar(); responder(m); },
+  'sel-copiar': async () => { const t = marcadas().map(m => m.texto).filter(Boolean).join('\n'); try { await navigator.clipboard.writeText(t); avisar('Copiado.'); desmarcar(); } catch { avisar('Não consegui copiar.'); } },
+  'sem-citar': () => responder(null), 'ver-citada': b => verCitada(b.dataset.id),
   reenviar: b => { const m = acharMsg(b.dataset.id); if (m) delete m.erro; gravar('aEnviar', aEnviar); pintarChat(); buscarChat(); },
   'descartar-msg': b => { const m = acharMsg(b.dataset.id); aEnviar = aEnviar.filter(x => x !== m); gravar('aEnviar', aEnviar); if (m?.anexo) arqApagar(m.anexo.caminho); pintarChat(); },
   anexar: () => abrir('Enviar', `<div class="opcoes">${[['camera', 'Tirar foto', 'tirar-foto'], ['video', 'Gravar vídeo', 'filmar'], ['galeria', 'Galeria', 'galeria'], ['arquivo', 'Arquivo', 'mandar-arquivo']].map(([i, n, a]) => `<button data-acao="${a}">${ic(i)}${n}</button>`).join('')}</div><p class="dica">Até 50 MB por arquivo. As fotos são reduzidas para enviar mais rápido.</p>`),
@@ -296,7 +364,7 @@ Object.assign(ACOES, {
 async function todaConversa() { // para a cópia de segurança
   const l = [];
   for (let p = 0; ; p += 500) { const x = await (await nuvem(`/rest/v1/mensagens?${colunas()}&order=em,id&limit=500&offset=${p}`)).json(); l.push(...x); if (x.length < 500) break; }
-  return { anexos: l.filter(m => m.anexo), texto: '\uFEFF' + l.map(m => `${new Date(m.em).toLocaleString('pt-BR')}  ${NOMES[m.de]}: ${m.anexo ? `[${ROTULO[m.anexo.tipo]}] ` : ''}${m.texto}`).join('\r\n') };
+  return { anexos: l.filter(m => m.anexo), texto: '\uFEFF' + l.map(m => `${new Date(m.em).toLocaleString('pt-BR')}  ${NOMES[m.de]}: ${m.resposta ? `(respondendo "${m.resposta.t}") ` : ''}${m.anexo ? `[${ROTULO[m.anexo.tipo]}] ` : ''}${m.texto}`).join('\r\n') };
 }
 document.addEventListener('submit', e => { if (grav && e.target.matches('.escrever')) { e.preventDefault(); e.stopPropagation(); pararAudio(true); } }, true);
 document.addEventListener('input', e => { if (e.target.id === 'texto') { e.target.form.classList.toggle('tem-texto', !!e.target.value.trim()); e.target.style.height = 'auto'; e.target.style.height = Math.min(120, e.target.scrollHeight + 2) + 'px'; } });

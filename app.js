@@ -295,6 +295,7 @@ let desenhar = function () {   // o extras.js acrescenta o mapa
 };
 // Gesto de voltar do celular: o chat e a chamada aberta têm, cada um, uma entrada no histórico.
 // acertar() deixa o histórico igual ao que está na tela; o voltar do navegador só termina depois, no popstate.
+let desfazerNoChat = () => false;   // o chat usa para desmarcar as mensagens antes de sair
 let recuando = false, chamadaAberta = () => false, minimizarChamada = () => {};
 function recuar() { recuando = true; setTimeout(() => { recuando = false; }, 1000); history.back(); }
 function acertar() {
@@ -306,7 +307,7 @@ function acertar() {
 addEventListener('popstate', () => {
   if (recuando) recuando = false;
   else if (chamadaAberta()) minimizarChamada();
-  else if (v.aba === 'chat') irPara(v.antesDoChat || 'inicio');
+  else if (v.aba === 'chat' && !desfazerNoChat()) irPara(v.antesDoChat || 'inicio');
   acertar();
 });
 if (history.state) history.replaceState(null, '');
@@ -401,7 +402,7 @@ function ajustes() {
     <button class="botao leve" data-acao="foto">Trocar a foto de vocês</button>
     ${painelAvisos()}${painelCopia()}
     <p class="sub">Sincronização</p><p class="dica">${!NUVEM ? 'Desligada. Os dados estão só neste aparelho. O LEIA-ME explica como ligar.' : estadoSync === 'erro' ? 'Sem conexão com a nuvem agora. O app tenta de novo sozinho.' : pend ? `${pend} alteração(ões) para enviar.` : 'Tudo sincronizado.'}</p>
-    ${NUVEM ? '<button class="botao leve" data-acao="sincronizar">Sincronizar agora</button><button class="botao perigo" data-acao="sair">Sair deste aparelho</button>' : ''}`);
+    ${NUVEM ? '<button class="botao leve" data-acao="sincronizar">Sincronizar agora</button><button class="botao perigo" data-acao="sair">Sair deste aparelho</button><button class="link" data-acao="sair" data-todos="1">Perdi um celular: sair de todos os aparelhos</button>' : ''}`);
 }
 async function trocarFoto(arquivo) {
   try {
@@ -453,11 +454,14 @@ const ACOES = {
     else { const a = document.createElement('a'); a.href = urlAberta; a.download = arquivoAberto.name; a.click(); }
   },
   sincronizar: async () => { await sincronizar(); if (folha.open) ajustes(); },
-  sair: async () => {
+  sair: async b => {
+    const todos = !!b.dataset.todos;
     const pend = Object.values(itens).some(i => i.sujo);
-    if (!confirm(pend ? 'Há alterações que ainda não foram enviadas e serão perdidas. Sair mesmo assim?' : 'Sair e remover os dados deste aparelho? Eles continuam na nuvem.')) return;
+    if (!confirm(pend ? 'Há alterações que ainda não foram enviadas e serão perdidas. Sair mesmo assim?' : todos ? 'Desconectar a sua conta de todos os celulares, inclusive deste? Os dados continuam na nuvem.' : 'Sair e remover os dados deste aparelho? Eles continuam na nuvem.')) return;
     if (sincAtual) await sincAtual;
     await desligarAvisos().catch(() => {});
+    try { await nuvem(`/auth/v1/logout?scope=${todos ? 'global' : 'local'}`, { method: 'POST' }); }   // cancela o acesso no servidor
+    catch (e) { console.warn('sair', e); if (todos && sessao) return avisar('Não consegui desconectar os outros celulares. Verifique a internet e tente de novo.'); }
     await arq('readwrite', s => s.clear()); localStorage.clear(); location.reload();
   },
 };

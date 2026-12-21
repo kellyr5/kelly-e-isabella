@@ -39,6 +39,7 @@ Abra pelo ícone, entre com a sua conta e escolha quem está usando.
 - Sem internet, o app abre e guarda o que você fizer para enviar depois. Um documento abre sem internet se já foi aberto antes naquele aparelho.
 - Se as duas editarem o mesmo item ao mesmo tempo, vale a última alteração enviada.
 - Quem pegar o celular desbloqueado consegue abrir os documentos: o app não pede senha a cada uso. Mantenha o bloqueio de tela ligado.
+- **Mercado:** as categorias são criadas por vocês em *+ Categoria*. A que estiver marcada recebe os próximos itens; para mudar um item, toque nos três pontos dele. Cada item mostra quem colocou.
 - **Notificações:** ligue em Ajustes (bolinhas K e I). No iPhone, só com o app instalado na Tela de Início e iOS 16.4 ou mais novo.
 - **Localização o tempo todo:** depende do app gratuito OwnTracks, configurado pela aba Mapa. Cada uma liga e desliga a sua. Fica guardada só a última posição, sem histórico.
 - O mapa usa imagens do OpenStreetMap, que recebe a região que está na tela, mas não quem vocês são.

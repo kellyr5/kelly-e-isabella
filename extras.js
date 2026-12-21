@@ -34,13 +34,16 @@ function enquadrar(w, h) {
 function pintarMapa() {
   const el = $('#mapa'); if (!el) return;
   const w = el.clientWidth, h = el.clientHeight; if (vista.seguir) enquadrar(w, h);
-  const z = vista.z, [cx, cy] = proj(vista.lat, vista.lon, z), x0 = cx - w / 2, y0 = cy - h / 2, max = 2 ** z; let s = '';
-  for (let ty = Math.floor(y0 / 256); ty * 256 < y0 + h; ty++) for (let tx = Math.floor(x0 / 256); tx * 256 < x0 + w; tx++)
-    if (ty >= 0 && ty < max) s += `<img alt="" draggable="false" src="https://tile.openstreetmap.org/${z}/${((tx % max) + max) % max}/${ty}.png" style="left:${Math.round(tx * 256 - x0)}px;top:${Math.round(ty * 256 - y0)}px">`;
-  const escala = lat => 156543.034 * Math.cos(lat * Math.PI / 180) / max;
+  // o zoom pode ser quebrado (dois dedos); as imagens só existem em níveis inteiros e são esticadas até ele
+  const z = vista.z, zi = Math.round(z), max = 2 ** zi, T = 256 * 2 ** (z - zi), [cx, cy] = proj(vista.lat, vista.lon, z), x0 = cx - w / 2, y0 = cy - h / 2; let s = '';
+  for (let ty = Math.floor(y0 / T); ty * T < y0 + h; ty++) for (let tx = Math.floor(x0 / T); tx * T < x0 + w; tx++) if (ty >= 0 && ty < max) {
+    const l = Math.round(tx * T - x0), t = Math.round(ty * T - y0);
+    s += `<img alt="" draggable="false" src="https://tile.openstreetmap.org/${zi}/${((tx % max) + max) % max}/${ty}.png" style="left:${l}px;top:${t}px;width:${Math.round((tx + 1) * T - x0) - l}px;height:${Math.round((ty + 1) * T - y0) - t}px">`;
+  }
+  const escala = lat => 156543.034 * Math.cos(lat * Math.PI / 180) / 2 ** z;
   for (const i of lista('lugar')) { const [x, y] = proj(i.dados.lat, i.dados.lon, z), r = Math.max(5, i.dados.raio / escala(i.dados.lat)); if (r < 2000) s += `<i class="area" style="left:${x - x0 - r}px;top:${y - y0 - r}px;width:${2 * r}px;height:${2 * r}px"></i>`; }
   for (const p of comPosicao()) { const [x, y] = proj(p.lat, p.lon, z); s += `<span class="pino av ${p.quem}" style="left:${x - x0}px;top:${y - y0}px">${NOMES[p.quem][0]}</span>`; }
-  $('#camada').style.transform = ''; $('#camada').innerHTML = s;
+  $('#camada').style.cssText = ''; $('#camada').innerHTML = s;
 }
 const nomeLugar = p => itens[p.lugar] && !itens[p.lugar].apagado ? itens[p.lugar].dados.nome : '';
 function painelMapa() {
@@ -58,27 +61,47 @@ TELAS.mapa = () => `<section class="cartao">${cab('mapa', 'Mapa')}<div id="mapa"
   <section class="cartao">${cab('inicio', 'Lugares', 'novo-lugar', 'Novo lugar')}<p class="dica">Quando uma chega ou sai de um destes lugares, a outra recebe um aviso.</p>
     ${lista('lugar').sort((a, b) => a.dados.nome.localeCompare(b.dados.nome)).map(i => `<button class="linha" data-acao="lugar" data-id="${esc(i.id)}"><span class="corpo">${esc(i.dados.nome)}<small>raio de ${i.dados.raio} m</small></span></button>`).join('') || '<p class="vazio">Cadastre casa, trabalho, faculdade…</p>'}</section>`;
 const desenharBase = desenhar;
-desenhar = function () { desenharBase(); if (v.aba === 'mapa') { pintarMapa(); if (!pessoas) buscarMapa(); } };
+desenhar = function () { if (gesto && v.aba === 'mapa') { redesenhar = true; return; } dedos.clear(); gesto = null; desenharBase(); if (v.aba === 'mapa') { pintarMapa(); if (!pessoas) buscarMapa(); } };
 let buscando = null;
 function buscarMapa() {
   if (!NUVEM || !sessao) return Promise.resolve();
   return buscando ??= (async () => {
     try { pessoas = await rpc('mapa'); erroMapa = false; } catch (e) { erroMapa = true; console.warn(e); }
     buscando = null;
-    if (v.aba === 'mapa' && $('#pessoas')) { $('#pessoas').innerHTML = painelMapa(); if (!arrasto) pintarMapa(); }
+    if (v.aba === 'mapa' && $('#pessoas')) { $('#pessoas').innerHTML = painelMapa(); if (!gesto) pintarMapa(); }
   })();
 }
-let arrasto = null;
+// Um dedo arrasta; dois dedos aproximam, afastam e arrastam
+const ZMIN = 3, ZMAX = 19, dedos = new Map();
+let gesto = null, redesenhar = false;
+const medir = () => { const [a, b = a] = [...dedos.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
+function comecarGesto() { const q = $('#mapa').getBoundingClientRect(); gesto = { ...medir(), q, k: 1, dx: 0, dy: 0 }; }
+function aplicarGesto() { // passa o movimento dos dedos para a vista
+  const { q, x, y, k, dx, dy } = gesto; if (k === 1 && Math.abs(dx) + Math.abs(dy) <= 3) return;
+  const z = Math.max(ZMIN, Math.min(ZMAX, vista.z + Math.log2(k))), [cx, cy] = proj(vista.lat, vista.lon, vista.z);
+  const px = x - q.left - q.width / 2, py = y - q.top - q.height / 2;   // ponto entre os dedos, a partir do centro
+  [vista.lat, vista.lon] = desproj((cx + px) * k - px - dx, (cy + py) * k - py - dy, z); vista.z = z; vista.seguir = false;
+}
 document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#mapa') || e.target.closest('button,a') || arrasto) return;
-  arrasto = { id: e.pointerId, x: e.clientX, y: e.clientY }; $('#mapa').setPointerCapture(e.pointerId);
+  if (!e.target.closest('#mapa') || e.target.closest('button,a') || dedos.size > 1) return;
+  if (gesto) { aplicarGesto(); pintarMapa(); }
+  dedos.set(e.pointerId, { x: e.clientX, y: e.clientY }); comecarGesto();
+  try { $('#mapa').setPointerCapture(e.pointerId); } catch { /* o dedo já saiu */ }
 });
-document.addEventListener('pointermove', e => { if (arrasto?.id === e.pointerId && $('#camada')) $('#camada').style.transform = `translate(${e.clientX - arrasto.x}px,${e.clientY - arrasto.y}px)`; });
+document.addEventListener('pointermove', e => {
+  if (!gesto || !dedos.has(e.pointerId) || !$('#camada')) return;
+  dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const m = medir(), { q, x, y, d } = gesto;
+  gesto.dx = m.x - x; gesto.dy = m.y - y;
+  gesto.k = d > 0 ? Math.max(2 ** (ZMIN - vista.z), Math.min(2 ** (ZMAX - vista.z), m.d / d)) : 1;
+  const c = $('#camada').style, k = gesto.k;
+  c.transformOrigin = `${x - q.left}px ${y - q.top}px`; c.transform = `translate(${gesto.dx}px,${gesto.dy}px) scale(${k})`; c.setProperty('--k', 1 / k);
+});
 const soltar = e => {
-  if (arrasto?.id !== e.pointerId) return;
-  const dx = e.clientX - arrasto.x, dy = e.clientY - arrasto.y; arrasto = null;
-  if (Math.abs(dx) + Math.abs(dy) > 3) { const [x, y] = proj(vista.lat, vista.lon, vista.z); [vista.lat, vista.lon] = desproj(x - dx, y - dy, vista.z); vista.seguir = false; }
-  pintarMapa();
+  if (!dedos.delete(e.pointerId)) return;
+  if (gesto) aplicarGesto();
+  gesto = null; pintarMapa();
+  if (dedos.size && $('#mapa')) comecarGesto(); else { dedos.clear(); if (redesenhar) { redesenhar = false; desenhar(); } }
 };
 document.addEventListener('pointerup', soltar); document.addEventListener('pointercancel', soltar);
 addEventListener('resize', pintarMapa);
@@ -154,7 +177,7 @@ async function copiaDeTudo(progresso) {
   arquivos.push(['resumo.txt', txt(['\uFEFFKelly e Isabella: cópia de ' + new Date().toLocaleString('pt-BR'),
     'AGENDA\r\n' + por('evento', e => `${dia(e.data)}${e.hora ? ' ' + e.hora : ''}${e.ate ? ' até ' + dia(e.ate) : ''}  ${e.titulo} (${NOMES[e.quem]})${e.repete ? ', repete ' + e.repete : ''}${e.obs ? ' | ' + e.obs : ''}`, 'data'),
     'CONTAS E COMPRAS\r\n' + por('boleto', b => `${dia(b.vence)}  ${b.nome}  ${reais(b.valor)} (${NOMES[b.quem]})${b.mensal ? ', todo mês' : b.parcelas > 1 ? `, em ${b.parcelas} parcelas` : ''}, meses pagos: ${Object.keys(b.pagos || {}).filter(m => b.pagos[m]).sort().map(m => m + (nomePagador(b.pagos[m]) ? ` (${nomePagador(b.pagos[m])})` : '')).join(', ') || 'nenhum'}`, 'vence'),
-    'MERCADO\r\n' + por('compra', c => `${c.comprado ? '[x]' : '[ ]'} ${c.nome}${c.qtd ? ' (' + c.qtd + ')' : ''}`, 'criado'),
+    'MERCADO\r\n' + por('compra', c => `${c.comprado ? '[x]' : '[ ]'} ${c.nome}${c.qtd ? ' (' + c.qtd + ')' : ''}${itens[c.cat]?.dados.nome ? `, ${itens[c.cat].dados.nome}` : ''}${c.por in NOMES ? `, colocado por ${NOMES[c.por]}` : ''}`, 'criado'),
     'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
   arquivos.push(['dados.json', txt(JSON.stringify(Object.values(itens).filter(i => !i.apagado).map(({ id, tipo, dados }) => ({ id, tipo, dados })), null, 1))]);
   if (NUVEM) { progresso('Conversa…'); try { arquivos.push(['conversa.txt', txt(await todaConversa())]); } catch (e) { console.warn(e); faltou.push('conversa do chat'); } }
@@ -173,7 +196,7 @@ let copiaPronta = null;
 
 /* ---------- ações ---------- */
 Object.assign(ACOES, {
-  zoom: b => { vista.seguir = false; vista.z = Math.max(3, Math.min(18, vista.z + +b.dataset.n)); pintarMapa(); },
+  zoom: b => { vista.seguir = false; vista.z = Math.max(ZMIN, Math.min(ZMAX, Math.round(vista.z + +b.dataset.n))); pintarMapa(); },
   'ver-no-mapa': b => { const p = comPosicao().find(q => q.quem === b.dataset.q); if (p) Object.assign(vista, { lat: p.lat, lon: p.lon, z: 16, seguir: false }); else vista.seguir = true; pintarMapa(); $('#mapa').scrollIntoView({ block: 'center' }); },
   'novo-lugar': () => formLugar(), lugar: b => formLugar(b.dataset.id),
   rastreio: () => NUVEM ? telaRastreio() : avisar('O mapa precisa da nuvem ligada.'),

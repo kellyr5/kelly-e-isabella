@@ -178,6 +178,8 @@ function boletosDoMes(mes) { // mes = AAAA-MM
   }).sort((a, b) => a.vence.localeCompare(b.vence));
 }
 const compras = () => lista('compra').filter(i => !i.dados.comprado || i.dados.comprado >= hoje());
+const categorias = () => lista('categoria').sort((a, b) => a.dados.nome.localeCompare(b.dados.nome, 'pt-BR'));
+const catAtual = () => { const c = itens[ler('cat', '')]; return c && c.tipo === 'categoria' && !c.apagado ? c.id : ''; };   // onde entram os próximos itens
 function limparCompras() { for (const i of lista('compra')) if (i.dados.comprado && i.dados.comprado < hoje()) apagar(i.id); }
 
 /* ---------- telas ---------- */
@@ -187,7 +189,7 @@ const cab = (n, titulo, acao, rotulo) => `<div class="cab"><span class="ic">${ic
 const linhaEvento = o => `<button class="linha" data-acao="evento" data-id="${esc(o.id)}" data-dia="${o.d}"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span>
   <span class="corpo">${esc(o.e.titulo)}<small>${semana(o.d)} · ${o.f > o.d ? `até ${fmt(o.f, { day: 'numeric', month: 'short' }).replace('.', '')}` : o.e.hora ? esc(o.e.hora) : 'Dia inteiro'}</small></span>${tag(o.e.quem)}</button>`;
 const linhaCompra = i => `<div class="linha ${i.dados.comprado ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!i.dados.comprado}" data-acao="marcar" data-id="${esc(i.id)}"><span class="check">${i.dados.comprado ? ic('check') : ''}</span>
-  <span class="corpo">${esc(i.dados.nome)}</span>${i.dados.qtd ? `<small>${esc(i.dados.qtd)}</small>` : ''}</button><button class="ico" data-acao="compra" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`;
+  <span class="corpo">${esc(i.dados.nome)}</span>${i.dados.qtd ? `<small>${esc(i.dados.qtd)}</small>` : ''}${i.dados.por in NOMES ? tag(i.dados.por) : ''}</button><button class="ico" data-acao="compra" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`;
 const soma = (l, pago) => l.filter(x => x.pago === pago).reduce((s, x) => s + x.valor, 0);
 const pagoPor = (l, q) => l.reduce((s, x) => s + (x.pagou === q ? x.valor : x.pagou === 'casal' ? (q === 'kelly' ? Math.ceil : Math.floor)(x.valor / 2) : 0), 0);
 const totais = l => `<div class="totais"><div>Em aberto<b>${reais(soma(l, false))}</b></div><div>Pago<b>${reais(soma(l, true))}</b></div></div>`;
@@ -221,10 +223,13 @@ const TELAS = {
       <div class="chips">${['todos', 'kelly', 'isabella', 'casal'].map(f => `<button data-acao="filtro" data-f="${f}" aria-pressed="${v.filtro === f}">${NOMES[f] || 'Todos'}</button>`).join('')}</div><div id="docs">${listaDocs()}</div></section>`;
   },
   mercado() {
-    const c = compras().sort((a, b) => a.dados.criado - b.dados.criado), falta = c.filter(i => !i.dados.comprado), ok = c.filter(i => i.dados.comprado);
+    const c = compras().sort((a, b) => a.dados.criado - b.dados.criado), falta = c.filter(i => !i.dados.comprado), ok = c.filter(i => i.dados.comprado), cats = categorias(), atual = catAtual();
+    const grupos = [...cats.map(k => [k.dados.nome, falta.filter(i => i.dados.cat === k.id)]), ['Sem categoria', falta.filter(i => !cats.some(k => k.id === i.dados.cat))]].filter(g => g[1].length);
     return `<section class="cartao">${cab('mercado', 'Mercado')}
       <form class="add" data-form="compra"><input id="item" name="nome" placeholder="Adicionar item" aria-label="Item" required maxlength="80" autocomplete="off" enterkeyhint="done"><input id="qtd" name="qtd" placeholder="Qtd" aria-label="Quantidade" maxlength="12" autocomplete="off"><button class="mais verde" aria-label="Adicionar">${ic('mais')}</button></form>
-      <p class="sub">Para comprar · ${falta.length}</p>${falta.map(linhaCompra).join('') || `<p class="vazio">${ok.length ? 'Tudo comprado!' : 'A lista está vazia.'}</p>`}
+      <div class="cats" role="group" aria-label="Categoria dos próximos itens">${cats.length ? [['', 'Sem categoria'], ...cats.map(k => [k.id, k.dados.nome])].map(([id, n]) => `<button data-acao="cat" data-id="${esc(id)}" aria-pressed="${id === atual}">${esc(n)}</button>`).join('') : ''}<button class="nova" data-acao="nova-cat">+ Categoria</button></div>
+      ${atual ? `<p class="dica">Os próximos itens entram em ${esc(itens[atual].dados.nome)}. <button class="texto" data-acao="editar-cat" data-id="${esc(atual)}">Editar categoria</button></p>` : ''}
+      <p class="sub">Para comprar · ${falta.length}</p>${grupos.map(([n, l]) => (cats.length ? `<h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>` : '') + l.map(linhaCompra).join('')).join('') || `<p class="vazio">${ok.length ? 'Tudo comprado!' : 'A lista está vazia.'}</p>`}
       ${ok.length ? `<p class="sub">Comprados · ${ok.length}</p><p class="dica">Saem da lista amanhã. Toque para desmarcar.</p>${ok.map(linhaCompra).join('')}` : ''}</section>`;
   },
   financas() {
@@ -312,9 +317,13 @@ function formDoc(id) {
     ${id ? '' : campo('Arquivo (PDF ou foto)', '<input name="arquivo" type="file" accept="application/pdf,image/*" required>')}
     ${campo('Nome', `<input name="nome" required maxlength="100" placeholder="CNH, passaporte…" value="${esc(d.nome)}">`)}${campoQuem(d.quem)}${rodape(id)}</form>`);
 }
+function formCategoria(id) {
+  abrir(id ? 'Editar categoria' : 'Nova categoria', `<form data-form="categoria" data-id="${esc(id || '')}">${campo('Nome', `<input name="nome" required maxlength="40" placeholder="Ex.: Compra usual" value="${esc(itens[id]?.dados.nome)}">`)}${rodape(id, `<button type="button" class="botao perigo" data-acao="apagar-cat" data-id="${esc(id)}">Apagar categoria</button>`)}</form>`);
+}
 function formCompra(id) {
   const c = itens[id].dados;
-  abrir('Editar item', `<form data-form="compra" data-id="${esc(id)}">${campo('Item', `<input name="nome" required maxlength="80" value="${esc(c.nome)}">`)}${campo('Quantidade', `<input name="qtd" maxlength="12" value="${esc(c.qtd)}">`)}${rodape(id)}</form>`);
+  abrir('Editar item', `<form data-form="compra" data-id="${esc(id)}">${campo('Item', `<input name="nome" required maxlength="80" value="${esc(c.nome)}">`)}${campo('Quantidade', `<input name="qtd" maxlength="12" value="${esc(c.qtd)}">`)}${campo('Categoria', `<select name="cat"><option value="">Sem categoria</option>${categorias().map(k => `<option value="${esc(k.id)}" ${k.id === c.cat ? 'selected' : ''}>${esc(k.dados.nome)}</option>`).join('')}</select>`)}
+    ${c.por in NOMES ? `<p class="dica">${NOMES[c.por]} colocou na lista em ${new Date(c.criado).toLocaleDateString('pt-BR')}.</p>` : ''}${rodape(id)}</form>`);
 }
 let arquivoAberto = null;
 async function verDoc(id) {
@@ -366,6 +375,8 @@ const ACOES = {
   'agenda-anda': b => { v.dia = v.mesAberto ? somaMeses(v.dia, +b.dataset.n) : somaDias(v.dia, 7 * b.dataset.n); desenhar(); },
   mes: b => { v.mes = somaMeses(v.mes + '-01', +b.dataset.n).slice(0, 7); desenhar(); },
   filtro: b => { v.filtro = b.dataset.f; desenhar(); },
+  cat: b => { gravar('cat', b.dataset.id); desenhar(); }, 'nova-cat': () => formCategoria(), 'editar-cat': b => formCategoria(b.dataset.id),
+  'apagar-cat': b => { if (confirm('Apagar esta categoria? Os itens dela continuam na lista, sem categoria.')) { apagar(b.dataset.id); folha.close(); } },
   marcar: b => mudar(b.dataset.id, { comprado: itens[b.dataset.id].dados.comprado ? null : hoje() }),
   pagar: b => {
     const id = b.dataset.id, d = itens[id].dados, p = d.pagos || {};
@@ -432,7 +443,12 @@ const ENVIOS = {
     salvar('documento', { nome: f.nome.trim(), quem: f.quem, mime: a.type }, novo);
     navigator.storage?.persist?.();
   },
-  compra(f, id) { if (id) mudar(id, { nome: f.nome.trim(), qtd: f.qtd.trim() }); else { $('#item').value = $('#qtd').value = ''; salvar('compra', { nome: f.nome.trim(), qtd: f.qtd.trim(), comprado: null, criado: Date.now() }); $('#item').focus(); } },
+  categoria(f, id) {
+    const nome = f.nome.trim(), igual = categorias().find(k => k.id !== id && k.dados.nome.toLowerCase() === nome.toLowerCase());
+    if (igual) throw 'Já existe uma categoria com esse nome.';
+    if (id) mudar(id, { nome }); else { gravar('cat', id = novoId()); salvar('categoria', { nome }, id); }
+  },
+  compra(f, id) { if (id) mudar(id, { nome: f.nome.trim(), qtd: f.qtd.trim(), cat: f.cat }); else { $('#item').value = $('#qtd').value = ''; salvar('compra', { nome: f.nome.trim(), qtd: f.qtd.trim(), cat: catAtual(), por: eu, comprado: null, criado: Date.now() }); $('#item').focus(); } },
 };
 document.addEventListener('submit', async e => {
   e.preventDefault();

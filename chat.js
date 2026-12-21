@@ -15,7 +15,7 @@ Object.assign(DESENHOS, {
   lixeira: '<path d="M5 7h14M10 4h4M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/>',
 });
 let conversa = ler('conversa', []), aEnviar = ler('aEnviar', []), temMais = false, erroChat = false, chatOcupado = null, filaOcupada = null, comAnexo = true;
-let leu = ler('leu', ''), marquei = '', temLeitura = true;   // até onde a outra leu; até onde já avisei que li
+let leu = ler('leu', ''), marquei = '', semLeituraAte = 0;   // até onde a outra leu; até onde já avisei que li
 const PAGINA = 50, LIMITE = 50 * 1024 * 1024;   // 50 MB por arquivo: limite do plano gratuito
 const colunas = () => 'select=id,de,texto,em' + (comAnexo ? ',anexo' : '');
 const outraPessoa = () => eu === 'kelly' ? 'isabella' : 'kelly';
@@ -26,7 +26,7 @@ const minSeg = s => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(
 const tamanho = b => b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`;
 const ROTULO = { imagem: 'Foto', video: 'Vídeo', audio: 'Áudio', arquivo: 'Arquivo' };
 
-TELAS.chat = () => `<div class="chat"><div class="chat-topo"><button class="ico" data-aba="inicio" aria-label="Voltar">${ic('antes')}</button><span class="av ${outraPessoa()}">${NOMES[outraPessoa()][0]}</span><h2>${NOMES[outraPessoa()]}</h2>
+TELAS.chat = () => `<div class="chat"><div class="chat-topo"><button class="ico" data-acao="sair-chat" aria-label="Voltar">${ic('antes')}</button><span class="av ${outraPessoa()}">${NOMES[outraPessoa()][0]}</span><h2>${NOMES[outraPessoa()]}</h2>
     <button class="ico" data-acao="ligar-video" aria-label="Chamada de vídeo">${ic('video')}</button><button class="ico" data-acao="ligar-voz" aria-label="Chamada de voz">${ic('telefone')}</button><button class="ico" data-acao="menu-chat" aria-label="Opções da conversa">${ic('menu')}</button></div>
   <div id="msgs" role="log" aria-label="Mensagens"></div>
   <form class="escrever" data-form="mensagem"><button type="button" class="ico" data-acao="anexar" aria-label="Anexar">${ic('clipe')}</button><textarea id="texto" name="texto" rows="1" maxlength="2000" placeholder="Mensagem" aria-label="Mensagem"></textarea>
@@ -130,11 +130,11 @@ function enviarFila() {
   })().finally(() => { filaOcupada = null; });
 }
 async function leituras() { // só com o chat aberto: avisa o que li e vê até onde a outra leu
-  if (!temLeitura || !naTela()) return;
+  if (Date.now() < semLeituraAte || !naTela()) return;
   const dela = conversa.filter(m => m.de !== eu).at(-1)?.em || '', minha = conversa.filter(m => m.de === eu).at(-1)?.em, avisar = dela && dela !== marquei;
   if (!avisar && !(minha && !(leu && new Date(minha) <= new Date(leu)))) return;
   try { const r = await rpc('chat_li', { ate: avisar ? dela : null }); if (avisar) marquei = dela; if (r && r !== leu) { leu = r; gravar('leu', leu); } }
-  catch (e) { if (e.status === 404) temLeitura = false; else console.warn('leitura', e); }
+  catch (e) { if (e.status === 404) semLeituraAte = Date.now() + 60000; else console.warn('leitura', e); }
 }
 function buscarChat() {
   if (!NUVEM || !sessao) return Promise.resolve();
@@ -261,7 +261,7 @@ async function usarFundo() {
 async function trocarFundo(blob) { if (fundoUrl) URL.revokeObjectURL(fundoUrl); fundoUrl = null; if (blob) await arqGravar('fundo-chat', { blob }); else await arqApagar('fundo-chat'); await usarFundo(); folha.close(); }
 
 Object.assign(ACOES, {
-  chat: () => irPara('chat'),
+  chat: () => irPara('chat'), 'sair-chat': () => irPara(v.antesDoChat || 'inicio'),
   'mais-msgs': async () => {
     try {
       const l = (await (await nuvem(`/rest/v1/mensagens?${colunas()}&em=lt.${encodeURIComponent(conversa[0].em)}&order=em.desc,id.desc&limit=${PAGINA}`)).json()).reverse();
@@ -308,5 +308,5 @@ navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.chegou =
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (naTela()) pintarChat(); buscarChat(); } });
 let voltas = 0;
 setInterval(() => { if (!document.hidden && (naTela() || ++voltas % 5 === 0)) buscarChat(); }, 3000);
-if (location.hash === '#chat') { abaPedida('chat'); history.replaceState(null, '', location.pathname); }
+if (location.hash === '#chat') { history.replaceState(null, '', location.pathname); abaPedida('chat'); }
 selo(); buscarChat();

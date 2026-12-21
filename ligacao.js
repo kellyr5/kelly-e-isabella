@@ -17,14 +17,15 @@ function telaLigacao(tocandoAqui) {
     <div class="lig-botoes">${tocandoAqui ? b('recusar', 'telefone', 'Recusar', 'fim') + b('atender', lig.video ? 'video' : 'telefone', 'Atender', 'sim')
       : b('lig-mudo', 'microfone', 'Microfone') + (lig.video ? b('lig-camera', 'video', 'Câmera') + b('lig-virar', 'virar', 'Virar') : '') + b('desligar', 'telefone', 'Desligar', 'fim')}</div>`;
   painel.hidden = false; painel.classList.toggle('com-video', !!lig.video); painel.classList.remove('mini', 'com-cartao');
-  if (!tocandoAqui) { telaCheia(); if (!history.state?.lig) history.pushState({ lig: 1 }, ''); }   // o gesto de voltar minimiza em vez de sair
+  if (!tocandoAqui) telaCheia();
+  acertar();   // o gesto de voltar minimiza em vez de sair
 }
 // Em tela cheia, o Android costuma abrir a janela flutuante sozinho quando a pessoa sai do aplicativo
 const telaCheia = () => { painel.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); };
 const sairTelaCheia = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 async function minimizar() { // no app vira cartão; por cima dos outros aplicativos, janela flutuante
   if (!lig || lig.toca || painel.classList.contains('mini')) return;
-  painel.classList.add('mini'); if (lig.desde) await flutuar(); sairTelaCheia();
+  painel.classList.add('mini'); acertar(); if (lig.desde) await flutuar(); sairTelaCheia();
 }
 /* Minimizar: dentro do app vira um cartão; fora dele, uma janela flutuante sobre os outros aplicativos (quando o celular aceita). */
 function cartaoVoz(minha) { // a janela flutuante só mostra vídeo; na chamada de voz, desenha um
@@ -128,7 +129,7 @@ function encerrar(estado, recado) {
   const minha = lig; if (!minha) return; lig = null; toque(false); clearTimeout(minha.prazo); clearTimeout(minha.queda); clearInterval(minha.relogio);
   minha.pc?.close(); minha.fluxo?.getTracks().forEach(t => t.stop()); minha.trava?.release().catch(() => {}); clearInterval(minha.pinta); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
   for (const acao of ['enterpictureinpicture', 'hangup']) try { navigator.mediaSession?.setActionHandler(acao, null); } catch { /* sem suporte */ }
-  painel.hidden = true; painel.innerHTML = ''; painel.className = ''; painel.style.cssText = ''; sairTelaCheia(); if (history.state?.lig) history.back(); fecharAvisos('chamada'); if (recado) avisar(recado);
+  painel.hidden = true; painel.innerHTML = ''; painel.className = ''; painel.style.cssText = ''; sairTelaCheia(); acertar(); fecharAvisos('chamada'); if (recado) avisar(recado);
   if (estado && (minha.criada || minha.criando)) Promise.resolve(minha.criando).then(() => mudarLig(minha.id, { estado }, '', { keepalive: true })).catch(e => console.warn(e));
 }
 let vendoLig = false;
@@ -142,7 +143,7 @@ Object.assign(ACOES, {
   'ligar-net': () => { folha.close(); ligar(false); }, 'ligar-video': () => ligar(true), atender: () => { atender(); },
   recusar: () => encerrar('recusada'), desligar: () => encerrar(lig?.liguei && !lig.respondida ? 'perdida' : 'fim'),
   'lig-minimizar': () => { minimizar(); },
-  'lig-abrir': () => { painel.classList.remove('mini'); telaCheia(); if (!history.state?.lig) history.pushState({ lig: 1 }, ''); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); },
+  'lig-abrir': () => { painel.classList.remove('mini'); telaCheia(); acertar(); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); },
   'lig-mudo': b => { const t = lig?.fluxo?.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; b.classList.toggle('off', !t.enabled); b.innerHTML = `${ic(t.enabled ? 'microfone' : 'mudo')}<small>${t.enabled ? 'Microfone' : 'Mudo'}</small>`; b.setAttribute('aria-label', t.enabled ? 'Desligar microfone' : 'Ligar microfone'); },
   'lig-camera': b => { const t = lig?.fluxo?.getVideoTracks()[0]; if (!t) return; t.enabled = !t.enabled; b.classList.toggle('off', !t.enabled); $('#video-meu').hidden = !t.enabled; },
   'lig-virar': async b => {
@@ -159,7 +160,7 @@ ENVIOS.telefone = f => { const tel = f.tel.replace(/[^\d+]/g, ''); if (tel && te
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.chegou === 'chamada') verLigacao(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (lig?.desde) flutuar(); } else { verLigacao(); if (lig?.desde) telaAcesa(lig); } });
 addEventListener('pagehide', () => { if (lig && !lig.toca) encerrar(lig.liguei && !lig.respondida ? 'perdida' : 'fim'); });
-addEventListener('popstate', () => { minimizar(); });
+chamadaAberta = () => !!lig && !lig.toca && !painel.classList.contains('mini'); minimizarChamada = minimizar;
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && lig && !document.pictureInPictureElement) minimizar(); });
 // arrastar a chamada para cima ou para baixo minimiza
 let puxando = null;

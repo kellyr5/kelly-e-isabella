@@ -293,7 +293,24 @@ let desenhar = function () {   // o extras.js acrescenta o mapa
   if (rolagem && $('#desliza')) $('#desliza').scrollLeft = rolagem;
   $('#abas').innerHTML = Object.entries(ABAS).map(([k, n]) => `<button data-aba="${k}" ${v.aba === k ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
 };
-function irPara(aba) { v.aba = aba; if (aba === 'mapa') pessoas = null; desenhar(); scrollTo(0, 0); }
+// Gesto de voltar do celular: o chat e a chamada aberta têm, cada um, uma entrada no histórico.
+// acertar() deixa o histórico igual ao que está na tela; o voltar do navegador só termina depois, no popstate.
+let recuando = false, chamadaAberta = () => false, minimizarChamada = () => {};
+function recuar() { recuando = true; setTimeout(() => { recuando = false; }, 1000); history.back(); }
+function acertar() {
+  if (recuando) return;
+  const st = history.state, quer = chamadaAberta() ? 'lig' : v.aba === 'chat' ? 'chat' : '';
+  if (quer ? st?.[quer] : !st) return;
+  if (quer === 'lig' || (quer && !st)) history.pushState({ [quer]: 1 }, ''); else recuar();
+}
+addEventListener('popstate', () => {
+  if (recuando) recuando = false;
+  else if (chamadaAberta()) minimizarChamada();
+  else if (v.aba === 'chat') irPara(v.antesDoChat || 'inicio');
+  acertar();
+});
+if (history.state) history.replaceState(null, '');
+function irPara(aba) { if (aba === 'chat' && v.aba !== 'chat') v.antesDoChat = v.aba; v.aba = aba; acertar(); if (aba === 'mapa') pessoas = null; desenhar(); scrollTo(0, 0); }
 
 /* ---------- formulários ---------- */
 const folha = $('#folha');

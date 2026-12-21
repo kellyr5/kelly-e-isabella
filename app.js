@@ -236,7 +236,7 @@ function listaDocs() {
   return l.map(i => `<div class="linha"><button class="marca" data-acao="ver-doc" data-id="${esc(i.id)}"><span class="ico">${ic('arquivo')}</span><span class="corpo">${esc(i.dados.nome)}<small>${NOMES[i.dados.quem] || 'Casal'} · ${i.dados.mime === 'application/pdf' ? 'PDF' : 'Foto'}</small></span></button><button class="ico" data-acao="doc" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`).join('')
     || `<p class="vazio">${lista('documento').length ? 'Nenhum documento encontrado.' : 'Guarde aqui CNH, passaporte, comprovantes…'}</p>`;
 }
-function desenhar() {
+let desenhar = function () {   // o extras.js acrescenta o mapa
   const tela = $('#tela'), entrar = NUVEM && !sessao, inicial = entrar || !eu;
   document.body.classList.toggle('sem-abas', inicial);
   // preserva o que estiver sendo digitado quando a sincronização redesenha a tela
@@ -247,8 +247,8 @@ function desenhar() {
   for (const [id, valor] of Object.entries(digitado)) { const e = document.getElementById(id); if (e) e.value = valor; }
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
   $('#abas').innerHTML = Object.entries(ABAS).map(([k, n]) => `<button data-aba="${k}" ${v.aba === k ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
-}
-function irPara(aba) { v.aba = aba; desenhar(); scrollTo(0, 0); }
+};
+function irPara(aba) { v.aba = aba; if (aba === 'mapa') pessoas = null; desenhar(); scrollTo(0, 0); }
 
 /* ---------- formulários ---------- */
 const folha = $('#folha');
@@ -316,6 +316,7 @@ function ajustes() {
   const pend = Object.values(itens).filter(i => i.sujo).length;
   abrir('Ajustes', `<p class="sub">Este celular é da</p><div class="seg">${['kelly', 'isabella'].map(q => `<label><input type="radio" name="eu" value="${q}" ${eu === q ? 'checked' : ''}><span>${NOMES[q]}</span></label>`).join('')}</div>
     <button class="botao leve" data-acao="foto">Trocar a foto de vocês</button>
+    ${painelAvisos()}${painelCopia()}
     <p class="sub">Sincronização</p><p class="dica">${!NUVEM ? 'Desligada. Os dados estão só neste aparelho. O LEIA-ME explica como ligar.' : estadoSync === 'erro' ? 'Sem conexão com a nuvem agora. O app tenta de novo sozinho.' : pend ? `${pend} alteração(ões) para enviar.` : 'Tudo sincronizado.'}</p>
     ${NUVEM ? '<button class="botao leve" data-acao="sincronizar">Sincronizar agora</button><button class="botao perigo" data-acao="sair">Sair deste aparelho</button>' : ''}`);
 }
@@ -359,6 +360,7 @@ const ACOES = {
     const pend = Object.values(itens).some(i => i.sujo);
     if (!confirm(pend ? 'Há alterações que ainda não foram enviadas e serão perdidas. Sair mesmo assim?' : 'Sair e remover os dados deste aparelho? Eles continuam na nuvem.')) return;
     if (sincAtual) await sincAtual;
+    await desligarAvisos().catch(() => {});
     await arq('readwrite', s => s.clear()); localStorage.clear(); location.reload();
   },
 };

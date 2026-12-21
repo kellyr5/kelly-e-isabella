@@ -90,3 +90,16 @@ input[type=date],input[type=time]{-webkit-appearance:none;appearance:none}
 #aviso.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:640px){dialog{margin:auto;border-radius:24px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+a.botao{display:grid;place-items:center;text-decoration:none}
+#abas{gap:0;padding-left:2px;padding-right:2px}
+#abas button{font-size:min(10.5px,2.75vw)}
+#mapa{position:relative;height:min(46vh,380px);min-height:260px;border-radius:16px;overflow:hidden;background:#dfe3e6;touch-action:none;cursor:grab;margin-bottom:8px}
+#camada,#camada>*{position:absolute}#camada{inset:0}
+#camada img{width:256px;height:256px;max-width:none;user-select:none;pointer-events:none}
+#camada .area{border-radius:50%;background:#b03a5526;border:1.5px solid var(--casal)}
+#camada .pino{width:38px;height:38px;transform:translate(-50%,-50%);border:3px solid #fff;box-shadow:0 2px 8px #0006;font-size:16px;margin:0}
+.zoom{position:absolute;right:10px;top:10px;display:grid;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:13px;background:#fff;display:grid;place-items:center;box-shadow:0 1px 5px #0003}
+.credito{position:absolute;right:0;bottom:0;background:#ffffffd9;font-size:11px;padding:2px 6px;color:#333;text-decoration:none;border-radius:6px 0 0}
+.rota{color:var(--kelly);font-weight:600;padding:12px 4px;text-decoration:none}

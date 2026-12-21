@@ -1,6 +1,6 @@
 # App Kelly e Isabella
 
-App do casal: agenda, documentos, lista de mercado e finanças.
+App do casal: agenda, documentos, lista de mercado, finanças, mapa e notificações.
 
 **Para experimentar agora:** abra o `index.html` com dois cliques. Sem configurar nada, ele salva só no próprio aparelho.
 
@@ -11,11 +11,14 @@ App do casal: agenda, documentos, lista de mercado e finanças.
 1. Crie um projeto em <https://supabase.com/dashboard>, só para este app.
 2. Em **Authentication > Users > Add user**, crie uma conta para cada uma (e-mail e senha, com *Auto Confirm User* marcado).
 3. Em **Authentication > Sign In / Providers**, desligue a opção de novos cadastros (*Allow new users to sign up*).
-4. Abra o **SQL Editor**, cole o `supabase.sql`, troque os dois e-mails no final e rode. O resultado precisa ser **2**.
+4. Abra o **SQL Editor**, cole o `nuvem/1-base.sql`, troque os dois e-mails no final e rode. O resultado precisa ser **2**.
 5. Copie a URL do projeto e a chave **publishable** (ou *anon*) para o `config.js`.
 
-A chave publishable pode ficar visível no site: quem protege os dados é o login junto com as regras do `supabase.sql`.
+A chave publishable pode ficar visível no site: quem protege os dados é o login junto com as regras do `nuvem/1-base.sql`.
 **Nunca** coloque a chave *secret* ou *service_role* no `config.js`.
+
+6. No SQL Editor, rode o `nuvem/2-avisos-e-mapa.sql` (troque o que estiver marcado com TROQUE).
+7. Em **Edge Functions**, crie a função `casal` com o conteúdo de `nuvem/funcao-casal.ts` e, nas configurações dela, desligue *Verify JWT*: a própria função confere o acesso, porque o OwnTracks só envia usuário e senha.
 
 ### 2. Publicar
 
@@ -36,5 +39,8 @@ Abra pelo ícone, entre com a sua conta e escolha quem está usando.
 - Sem internet, o app abre e guarda o que você fizer para enviar depois. Um documento abre sem internet se já foi aberto antes naquele aparelho.
 - Se as duas editarem o mesmo item ao mesmo tempo, vale a última alteração enviada.
 - Quem pegar o celular desbloqueado consegue abrir os documentos: o app não pede senha a cada uso. Mantenha o bloqueio de tela ligado.
-- O app não envia notificações.
+- **Notificações:** ligue em Ajustes (bolinhas K e I). No iPhone, só com o app instalado na Tela de Início e iOS 16.4 ou mais novo.
+- **Localização o tempo todo:** depende do app gratuito OwnTracks, configurado pela aba Mapa. Cada uma liga e desliga a sua. Fica guardada só a última posição, sem histórico.
+- O mapa usa imagens do OpenStreetMap, que recebe a região que está na tela, mas não quem vocês são.
+- **Cópia de tudo:** em Ajustes. O arquivo não tem senha.
 - Apagar é definitivo. Guarde os documentos originais em outro lugar também.

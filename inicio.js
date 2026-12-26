@@ -2,7 +2,7 @@
 /* Início: o dia das duas lado a lado, o que falta fazer hoje e atalhos. Carrega antes do álbum, que troca a capa. */
 const TUDO = { kelly: true, isabella: true, casal: true, aulas: true, tarefas: true };
 const DIA_INI = 7 * 60, DIA_FIM = 23 * 60;
-const ocupa = x => x.ini !== undefined && (x.tipo === 'aula' || x.tipo === 'evento');
+const ocupa = x => !x.nula && x.ini !== undefined && (x.tipo === 'aula' || x.tipo === 'evento');
 const ocupadasEm = (l, q) => l.filter(x => ocupa(x) && (x.quem === q || x.quem === 'casal'));
 const livresNoDia = l => livres([...ocupadasEm(l, 'kelly'), ...ocupadasEm(l, 'isabella')].map(x => [x.ini, x.fim])).filter(([a, b]) => b - a >= 30);
 function fraseLivre(l) {

@@ -15,10 +15,12 @@ const cor = (q, nome) => 'cor' + materias(q).indexOf(nome) % 8;
 const chavePresenca = (id, d) => `p-${id}-${d}`;
 
 /* ---------- presença ---------- */
+// Dia sem aula: os que foram colocados no semestre (feriado da cidade, evento) e o recesso
+const folgaDe = (s, d) => s?.folgas?.find(x => x.d === d)?.n || (s?.recIni && d >= s.recIni && d <= s.recFim ? 'Recesso' : '');
 // sim, nao, sem (não teve aula), esquecida (passou sem marcar: conta como falta) ou futura
 function estadoAula(i, d, s) {
   const m = itens[chavePresenca(i.id, d)]; if (m && !m.apagado) return m.dados.s;
-  if (s.recIni && d >= s.recIni && d <= s.recFim || comemorativas(d, d).some(x => x.feriado)) return 'sem';
+  if (folgaDe(s, d) || comemorativas(d, d).some(x => x.feriado)) return 'sem';
   const agora = new Date(); return d < hoje() || d === hoje() && agora.getHours() * 60 + agora.getMinutes() >= minutos(i.dados.fim) ? 'esquecida' : 'futura';
 }
 const temAula = (s, d) => !!s && d >= s.inicio && (!s.fim || d <= s.fim);
@@ -87,10 +89,14 @@ function formAula(id, novo) {
     ${campo('Vale quantas aulas? (opcional)', `<input name="n" type="number" inputmode="numeric" min="1" max="10" placeholder="Calculo pela duração" value="${esc(a.n)}">`)}
     ${rodape(id, `<button type="button" class="botao perigo" data-acao="aula-apagar" data-id="${esc(id)}">Apagar esta aula</button>`)}</form>`);
 }
+const listaFolgas = l => l.map(x => `<div class="linha"><span class="corpo">${esc(x.n)}<small>${maiuscula(fmt(x.d, { weekday: 'long', day: 'numeric', month: 'long' }))}</small></span><button type="button" class="ico" data-acao="folga-tira" data-dia="${x.d}" aria-label="Tirar ${esc(x.n)}">✕</button></div>`).join('') || '<p class="dica">Coloque os feriados da cidade e os dias de evento.</p>';
+const juntaFolga = (l, d, n) => d ? [...l.filter(x => x.d !== d), { d, n: n.trim() || 'Sem aula' }].sort((a, b) => a.d.localeCompare(b.d)) : l;
+function trocaFolgas(muda) { const f = $('[data-form=semestre]', folha), l = muda(JSON.parse(f.folgas.value), f); f.folgas.value = JSON.stringify(l); $('#folgas', folha).innerHTML = listaFolgas(l); }
 function formSemestre() {
-  const q = deQuem(), s = semestre(q) || {};
-  abrir(`Semestre de ${NOMES[q]}`, `<form data-form="semestre" data-id="${q}"><div class="dupla">${campo('Começo das aulas', `<input name="inicio" type="date" required value="${esc(s.inicio)}">`)}${campo('Fim das aulas', `<input name="fim" type="date" value="${esc(s.fim)}">`)}</div>
-    <div class="dupla">${campo('Recesso: de (opcional)', `<input name="recIni" type="date" value="${esc(s.recIni)}">`)}${campo('até', `<input name="recFim" type="date" value="${esc(s.recFim)}">`)}</div><p class="dica">Feriados nacionais e o recesso não contam como aula. Com o fim do semestre, o app mostra quantas faltas ainda cabem.</p>${rodape()}</form>`);
+  const q = DUAS.includes(deQuem()) ? deQuem() : eu, outra = q === 'kelly' ? 'isabella' : 'kelly', copia = !semestre(q) && semestre(outra), s = semestre(q) || copia || {};
+  abrir(`Semestre de ${NOMES[q]}`, `<form data-form="semestre" data-id="${q}">${copia ? `<p class="dica">Já preenchi com as datas de ${NOMES[outra]}. Confira e salve.</p>` : ''}<div class="dupla">${campo('Começo das aulas', `<input name="inicio" type="date" required value="${esc(s.inicio)}">`)}${campo('Fim das aulas', `<input name="fim" type="date" value="${esc(s.fim)}">`)}</div>
+    <div class="dupla">${campo('Recesso: de (opcional)', `<input name="recIni" type="date" value="${esc(s.recIni)}">`)}${campo('até', `<input name="recFim" type="date" value="${esc(s.recFim)}">`)}</div>
+    <div class="campo">Dias sem aula<input type="hidden" name="folgas" value="${esc(JSON.stringify(s.folgas || []))}"><div id="folgas">${listaFolgas(s.folgas || [])}</div><div class="dupla"><input name="folgaD" type="date" aria-label="Dia sem aula"><input name="folgaN" maxlength="40" placeholder="Motivo" aria-label="Motivo" autocomplete="off"></div><button type="button" class="botao leve" data-acao="folga-mais">Adicionar dia</button></div><p class="dica">Feriados nacionais, o recesso e esses dias não contam como aula. Com o fim do semestre, o app mostra quantas faltas ainda cabem.</p>${rodape()}</form>`);
 }
 
 /* ---------- juntar os horários ---------- */
@@ -122,7 +128,8 @@ TELAS.aulas = () => {
   return abas + (aulasDe(q).length ? cartaoDia(q) + cartaoFreq(q) : '') + cartaoSemana(q);
 };
 Object.assign(ACOES, {
-  'aulas-ver': b => { v.aulasDe = b.dataset.q; desenhar(); scrollTo(0, 0); }, 'nova-aula': () => formAula(), aula: b => formAula(b.dataset.id), semestre: () => formSemestre(), materia: b => verMateria(b.dataset.nome),
+  'aulas-ver': b => { v.aulasDe = b.dataset.q; desenhar(); scrollTo(0, 0); }, 'nova-aula': () => formAula(), aula: b => formAula(b.dataset.id), semestre: () => formSemestre(), 'folga-ver': b => { v.aulasDe = b.dataset.id; formSemestre(); },
+  'folga-mais': () => trocaFolgas((l, f) => { if (!f.folgaD.value) { f.folgaD.focus(); return l; } const r = juntaFolga(l, f.folgaD.value, f.folgaN.value); f.folgaD.value = f.folgaN.value = ''; return r; }), 'folga-tira': b => trocaFolgas(l => l.filter(x => x.d !== b.dataset.dia)), materia: b => verMateria(b.dataset.nome),
   'aula-dia': b => { v.diaAula = somaDias(v.diaAula, +b.dataset.n); desenhar(); }, 'aula-hoje': () => { v.diaAula = hoje(); desenhar(); },
   'dia-juntas': b => { v.diaJuntas = +b.dataset.n; desenhar(); if (b.classList.contains('linha')) scrollTo(0, 0); },
   'aula-marca': b => {
@@ -147,5 +154,5 @@ ENVIOS.semestre = (f, q) => {
   if (f.fim && f.fim <= f.inicio) throw 'O fim precisa ser depois do começo.';
   if (f.fim && difDias(f.inicio, f.fim) > 370) throw 'Confira as datas: passou de um ano.';
   if (!!f.recIni !== !!f.recFim || f.recIni > f.recFim) throw 'Preencha o começo e o fim do recesso.';
-  salvar('semestre', { quem: q, inicio: f.inicio, fim: f.fim, recIni: f.recIni, recFim: f.recFim }, 'semestre-' + q);
+  salvar('semestre', { quem: q, inicio: f.inicio, fim: f.fim, recIni: f.recIni, recFim: f.recFim, folgas: juntaFolga(JSON.parse(f.folgas), f.folgaD, f.folgaN) }, 'semestre-' + q);
 };

@@ -81,3 +81,6 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 
 - `inicio.js` monta a faixa com o dia das duas, o "Hoje" e os atalhos. Livre em comum = 7h às 23h sem aula nem compromisso com horário.
 - A tela de Aulas usa a mesma agenda de `agenda.js`; "Presença" guarda a frequência e a grade fixa.
+
+- Semestre: `folgas` guarda os dias sem aula (feriado da cidade, eventos). Aula registrada muda de cor: verde fui, vermelho faltei, amarelo sem marcar, cinza não teve.
+- Horário de aulas: mostra só da primeira à última aula e esconde o fim de semana quando não há aula nele.

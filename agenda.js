@@ -20,7 +20,7 @@ function tarefaNoDia(t, d) {
 function agendaDe(ini, fim, c = camadasAgora()) { // dia -> itens; os sem horário têm ini indefinido
   const dias = new Map(); for (let d = ini; d <= fim; d = somaDias(d, 1)) dias.set(d, []);
   const por = (d, x) => dias.get(d)?.push(x);
-  if (c.datas) for (const x of comemorativas(ini, fim)) por(x.d, { tipo: 'data', titulo: x.nome, sub: x.feriado ? 'Feriado nacional' : 'Data comemorativa', quem: 'casal' });
+  if (c.datas) for (const x of comemorativas(ini, fim)) if (x.feriado || !naAula()) por(x.d, { tipo: 'data', titulo: x.nome, sub: x.feriado ? 'Feriado nacional' : 'Data comemorativa', quem: 'casal' });
   if (!c.semEventos) for (const o of ocorrencias(ini, fim)) {
     if (!c[o.e.quem in NOMES ? o.e.quem : 'casal']) continue;
     const x = { tipo: 'evento', id: o.id, dia: o.d, titulo: o.e.titulo, quem: o.e.quem, acao: 'evento' };
@@ -28,7 +28,11 @@ function agendaDe(ini, fim, c = camadasAgora()) { // dia -> itens; os sem horár
     else { const m = minutos(o.e.hora); por(o.d, { ...x, ini: m, fim: o.e.fim ? minutos(o.e.fim) : Math.min(1440, m + 60) }); }
   }
   for (const [d, l] of dias) {
-    if (c.aulas) for (const q of ['kelly', 'isabella']) if (c[q]) { const s = semestre(q); if (!s || temAula(s, d)) for (const i of aulasDe(q, data(d).getDay())) if (estadoAula(i, d, s || {}) !== 'sem') l.push({ tipo: 'aula', id: i.id, dia: d, titulo: i.dados.nome, quem: q, acao: 'aula-dia-ver', ini: minutos(i.dados.ini), fim: minutos(i.dados.fim) }); }
+    if (c.aulas) { // dia sem aula: aparece uma vez só, mesmo que valha para as duas
+      const fs = ['kelly', 'isabella'].filter(q => c[q] && temAula(semestre(q), d)).map(q => ({ q, n: folgaDe(semestre(q), d) })).filter(x => x.n);
+      fs.filter((x, k) => fs.findIndex(y => y.n === x.n) === k).forEach(x => l.push({ tipo: 'data', id: x.q, dia: d, titulo: x.n, sub: 'Sem aula', quem: fs.length > 1 ? 'casal' : x.q, acao: 'folga-ver' }));
+    }
+    if (c.aulas) for (const q of ['kelly', 'isabella']) if (c[q]) { const s = semestre(q); if (!s || temAula(s, d)) for (const i of aulasDe(q, data(d).getDay())) { const estado = s ? estadoAula(i, d, s) : estadoAula(i, d, {}) === 'sem' ? 'sem' : ''; if (estado !== 'sem' || itens[chavePresenca(i.id, d)]?.dados.s === 'sem') l.push({ tipo: 'aula', estado, nula: estado === 'sem', id: i.id, dia: d, titulo: i.dados.nome, quem: q, acao: 'aula-dia-ver', ini: minutos(i.dados.ini), fim: minutos(i.dados.fim) }); } }
     if (c.tarefas) for (const i of lista('tarefa')) { const t = i.dados; if (!c[t.quem]) continue;
       const atrasada = d === hoje() && !t.repete && t.data < d && !t.feitos?.[t.data]; if (!atrasada && !tarefaNoDia(t, d)) continue;
       const dia = atrasada ? t.data : d; l.push({ tipo: 'tarefa', id: i.id, dia, titulo: t.titulo, quem: t.quem, acao: 'tarefa', feito: !!t.feitos?.[dia], sub: atrasada ? `Atrasada, era ${fmt(t.data, { day: '2-digit', month: '2-digit' })}` : 'Tarefa', atrasada, ...(t.hora && !atrasada && { ini: minutos(t.hora), fim: t.fim ? minutos(t.fim) : Math.min(1440, minutos(t.hora) + 30) }) }); }
@@ -56,32 +60,51 @@ function ladoDuas(l) { // em Juntas, Kelly fica sempre à esquerda e Isabella à
 }
 
 /* ---------- telas ---------- */
-const classeItem = x => `item ${x.tipo} ${x.quem in NOMES ? x.quem : 'casal'} ${x.feito ? 'feito' : ''}`;
+const classeItem = x => `item ${x.tipo} ${x.quem in NOMES ? x.quem : 'casal'} ${x.feito ? 'feito' : ''} ${x.estado ? 'e-' + x.estado : ''}`;
+const sinal = x => x.tipo === 'tarefa' ? (x.feito ? '✓ ' : '○ ') : { sim: '✓ ', nao: '✕ ', esquecida: '? ' }[x.estado] || '';
+const LEGENDA = `<div class="legenda-aula" aria-label="Cores das aulas">${[['sim', '✓ Fui'], ['nao', '✕ Faltei'], ['esquecida', '? Sem marcar'], ['sem', 'Não teve']].map(([k, n]) => `<span class="e-${k}">${n}</span>`).join('')}</div>`;
+function foraDoSemestre() { // olhando um dia fora das aulas: atalho para o começo delas
+  const l = (juntas() ? ['kelly', 'isabella'] : [deQuem()]).map(semestre).filter(Boolean); if (!l.length || l.some(s => temAula(s, v.dia))) return '';
+  const ini = l.map(s => s.inicio).sort()[0]; return `<button class="link ag-dica" data-acao="ir-semestre" data-dia="${ini}">${v.dia < ini ? 'As aulas começam' : 'As aulas já terminaram. Começaram'} em ${fmt(ini, { day: 'numeric', month: 'long' })}. Ir para lá</button>`;
+}
 const abreItem = x => x.acao ? `data-acao="${x.acao}" data-id="${esc(x.id)}" data-dia="${x.dia}"` : 'disabled';
-const pilula = x => `<button class="${classeItem(x)}" ${abreItem(x)}>${x.tipo === 'tarefa' ? (x.feito ? '✓ ' : '○ ') : ''}${esc(x.titulo)}</button>`;
+const pilula = x => `<button class="${classeItem(x)}" ${abreItem(x)}>${sinal(x)}${esc(x.titulo)}</button>`;
 const passoVisao = () => ({ lista: 7, dia: 1, tres: 3, semana: 7 })[visaoAgora()];
 const primeiroDia = () => visaoAgora() === 'semana' ? somaDias(v.dia, -data(v.dia).getDay()) : v.dia;
 function gradeMes(d0, cheia) { // calendário do mês; cheio mostra os itens, pequeno só escolhe o dia
-  const cabem = juntas() ? 3 : 4, um = d0.slice(0, 8) + '01', ini = somaDias(um, -data(um).getDay()), fimMes = somaDias(somaMeses(um, 1), -1), n = Math.ceil((difDias(ini, fimMes) + 1) / 7) * 7, dias = agendaDe(ini, somaDias(ini, n - 1)), cab = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<i>${x}</i>`).join('');
+  const cabem = juntas() ? 3 : cheia && soUteis() ? 7 : 4, um = d0.slice(0, 8) + '01', ini = somaDias(um, -data(um).getDay()), fimMes = somaDias(somaMeses(um, 1), -1), n = Math.ceil((difDias(ini, fimMes) + 1) / 7) * 7, dias = agendaDe(ini, somaDias(ini, n - 1)), uteis = cheia && soUteis(), cab = (uteis ? ['seg', 'ter', 'qua', 'qui', 'sex'] : ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']).map(x => `<i>${x}</i>`).join('');
+  if (uteis) for (const d of [...dias.keys()]) if (!util(d)) dias.delete(d);
   const cls = d => `${d === hoje() ? 'hoje' : ''} ${d.slice(0, 7) !== um.slice(0, 7) ? 'fora' : ''} ${d === v.dia ? 'sel' : ''}`, rot = (d, l) => `${fmt(d, { day: 'numeric', month: 'long' })}, ${l.length ? l.map(x => x.titulo).join(', ') : 'nada marcado'}`;
-  return cheia ? `<div class="ag-mes">${cab}${[...dias].map(([d, l]) => `<button data-acao="ag-dia" data-dia="${d}" class="${cls(d)}" aria-label="${esc(rot(d, l))}"><b>${data(d).getDate()}</b>${l.slice(0, cabem).map(x => `<span class="${classeItem(x)}">${esc(x.titulo)}</span>`).join('')}${l.length > cabem ? `<small>+${l.length - cabem}</small>` : ''}${juntas() ? `<small class="folga">${duracao(somaMin(livresNoDia(l)))}</small>` : ''}</button>`).join('')}</div>`
+  return cheia ? `<div class="ag-mes ${uteis ? 'uteis' : ''}">${cab}${[...dias].map(([d, l]) => `<button data-acao="ag-dia" data-dia="${d}" class="${cls(d)}" aria-label="${esc(rot(d, l))}"><b>${data(d).getDate()}</b>${l.slice(0, cabem).map(x => `<span class="${classeItem(x)}">${x.tipo === 'aula' ? sinal(x) : ''}${esc(x.titulo)}</span>`).join('')}${l.length > cabem ? `<small>+${l.length - cabem}</small>` : ''}${juntas() ? `<small class="folga">${duracao(somaMin(livresNoDia(l)))}</small>` : ''}</button>`).join('')}</div>`
     : `<div class="grade ag-escolhe">${cab}${[...dias].map(([d, l]) => `<button data-acao="dia" data-dia="${d}" class="${cls(d)} ${l.some(x => x.tipo === 'data') ? 'festa' : ''} ${l.some(x => x.tipo !== 'data') ? 'tem' : ''}" aria-label="${esc(rot(d, l))}">${data(d).getDate()}</button>`).join('')}</div>`;
+}
+// Horário de aulas: só da primeira à última aula, e sem sábado e domingo quando não há aula neles
+const soUteis = () => { const l = naAula() && !juntas() ? aulasDe(deQuem()) : []; return l.length > 0 && l.every(i => i.dados.dia > 0 && i.dados.dia < 6); };
+const util = d => data(d).getDay() % 6 > 0;
+let regua = { h0: 0, h1: 24, px: HORA };
+const alturaDe = min => (min / 60 - regua.h0) * regua.px;
+function medirRegua(n) {
+  const l = naAula() ? juntas() ? [] : aulasDe(deQuem()) : null; if (!l) return { h0: 0, h1: 24, px: HORA };
+  const h0 = l.length ? Math.min(...l.map(i => Math.floor(minutos(i.dados.ini) / 60))) : 7, h1 = l.length ? Math.max(...l.map(i => Math.ceil(minutos(i.dados.fim) / 60))) : 23;
+  return { h0, h1, px: Math.max(n === 7 ? 36 : 48, Math.min(HORA, Math.floor((innerHeight - 330) / (h1 - h0)))) };
 }
 function gradeHoras() {
   const n = passoVisao(), ini = primeiroDia(), dias = agendaDe(ini, somaDias(ini, n - 1)), faixa = somaDias(v.dia, -data(v.dia).getDay());
+  if (n === 7 && soUteis()) for (const d of [...dias.keys()]) if (!util(d)) dias.delete(d);
+  const cols = dias.size, { h0, h1 } = regua = medirRegua(n);
   const topo = n === 1 ? `<div class="ag-semana">${Array.from({ length: 7 }, (_, k) => somaDias(faixa, k)).map(d => `<button data-acao="dia" data-dia="${d}" class="${d === hoje() ? 'hoje' : ''}" ${d === v.dia ? 'aria-current="date"' : ''} aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${'DSTQQSS'[data(d).getDay()]}</small><b>${data(d).getDate()}</b></button>`).join('')}</div>`
-    : `<div class="ag-cols ag-dias" style="--n:${n}"><span></span>${[...dias.keys()].map(d => `<button data-acao="ag-dia" data-dia="${d}" class="${d === hoje() ? 'hoje' : ''}" aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${semana(d)}</small><b>${data(d).getDate()}</b></button>`).join('')}</div>`;
+    : `<div class="ag-cols ag-dias" style="--n:${cols}"><span></span>${[...dias.keys()].map(d => `<button data-acao="ag-dia" data-dia="${d}" class="${d === hoje() ? 'hoje' : ''}" aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${semana(d)}</small><b>${data(d).getDate()}</b></button>`).join('')}</div>`;
   const inteiros = [...dias.values()].map(l => l.filter(x => x.ini === undefined));
-  return `${topo}${inteiros.some(l => l.length) ? `<div class="ag-cols ag-inteiro" style="--n:${n}"><span></span>${inteiros.map(l => `<div>${l.map(pilula).join('')}</div>`).join('')}</div>` : ''}
-    <div class="ag-rola" id="ag-rola" tabindex="0" aria-label="Horários"><div class="ag-cols ag-horas" style="--n:${n};height:${24 * HORA}px"><div class="ag-regua">${Array.from({ length: 23 }, (_, h) => `<small style="top:${(h + 1) * HORA}px">${p2(h + 1)}:00</small>`).join('')}</div>${[...dias].map(([d, l]) => `<div class="ag-col" data-dia="${d}">${juntas() ? livresNoDia(l).map(([a, b]) => `<i class="livre" style="top:${a / 60 * HORA}px;height:${(b - a) / 60 * HORA}px">${n < 7 ? `<small>Livres ${duracao(b - a)}</small>` : ''}</i>`).join('') : ''}${(juntas() && n < 7 ? ladoDuas : lado)(l.filter(x => x.ini !== undefined)).map(({ x, esq, larg }) => `<button class="${classeItem(x)}" ${abreItem(x)} style="top:${x.ini / 60 * HORA}px;height:${(x.fim - x.ini) / 60 * HORA - 2}px;left:${esq}%;width:calc(${larg}% - 2px)" aria-label="${esc(x.titulo)}, ${NOMES[x.quem] || 'Casal'}, ${relogio(x.ini)} às ${relogio(x.fim)}">${x.tipo === 'tarefa' ? (x.feito ? '✓ ' : '○ ') : ''}${esc(x.titulo)}${x.fim - x.ini >= 45 ? `<small>${relogio(x.ini)}${n < 7 ? ' às ' + relogio(x.fim) : ''}</small>` : ''}</button>`).join('')}${d === hoje() ? `<i class="agora" style="top:${agoraMin() / 60 * HORA}px"></i>` : ''}</div>`).join('')}</div></div>`;
+  return `${topo}${inteiros.some(l => l.length) ? `<div class="ag-cols ag-inteiro" style="--n:${cols}"><span></span>${inteiros.map(l => `<div>${l.map(pilula).join('')}</div>`).join('')}</div>` : ''}
+    <div class="ag-rola" id="ag-rola" tabindex="0" aria-label="Horários"><div class="ag-cols ag-horas" style="--n:${cols};height:${(h1 - h0) * regua.px}px;--hora:${regua.px}px"><div class="ag-regua">${Array.from({ length: h1 - h0 - 1 }, (_, k) => h0 + k + 1).map(h => `<small style="top:${alturaDe(h * 60)}px">${p2(h)}:00</small>`).join('')}</div>${[...dias].map(([d, l]) => `<div class="ag-col" data-dia="${d}">${juntas() ? livresNoDia(l).map(([a, b]) => `<i class="livre" style="top:${alturaDe(a)}px;height:${(b - a) / 60 * regua.px}px">${n < 7 ? `<small>Livres ${duracao(b - a)}</small>` : ''}</i>`).join('') : ''}${(juntas() && n < 7 ? ladoDuas : lado)(l.filter(x => x.ini !== undefined)).map(({ x, esq, larg }) => `<button class="${classeItem(x)}" ${abreItem(x)} style="top:${alturaDe(x.ini)}px;height:${(x.fim - x.ini) / 60 * regua.px - 2}px;left:${esq}%;width:calc(${larg}% - 2px)" aria-label="${esc(x.titulo)}, ${NOMES[x.quem] || 'Casal'}, ${relogio(x.ini)} às ${relogio(x.fim)}${x.estado ? ', ' + NOME_ESTADO[x.estado] : ''}">${juntas() && n === 7 && larg < 60 ? '' : `${x.tipo === 'aula' && x.fim - x.ini >= 45 ? '' : sinal(x)}${esc(x.titulo)}${x.fim - x.ini >= 45 ? `<small>${x.tipo === 'aula' ? sinal(x) : ''}${relogio(x.ini)}${n < 7 ? ' às ' + relogio(x.fim) : ''}</small>` : ''}`}</button>`).join('')}${d === hoje() && agoraMin() > h0 * 60 && agoraMin() < h1 * 60 ? `<i class="agora" style="top:${alturaDe(agoraMin())}px"></i>` : ''}</div>`).join('')}</div></div>`;
 }
 function programacao() {
   const dias = agendaDe(v.dia, somaDias(v.dia, 60)); let mes = '';
   const linhas = [...dias].filter(([d, l]) => l.length || d === hoje()).map(([d, l]) => { const m = mesAno(d), t = m === mes ? '' : `<h3>${m}</h3>`; mes = m;
-    return `${t}<div class="ag-linha ${d === hoje() ? 'hoje' : ''}"><button class="ag-num" data-acao="ag-dia" data-dia="${d}" aria-label="Ver ${fmt(d, { day: 'numeric', month: 'long' })}"><small>${semana(d)}</small><b>${data(d).getDate()}</b></button><div>${l.map(x => `<button class="${classeItem(x)}" ${abreItem(x)}><b>${x.tipo === 'tarefa' ? (x.feito ? '✓ ' : '○ ') : ''}${esc(x.titulo)}</b><small>${x.ini === undefined ? esc(x.sub) : `${relogio(x.ini)} às ${relogio(x.fim)}`}${x.tipo === 'data' ? '' : ' · ' + (NOMES[x.quem] || 'Casal')}</small></button>`).join('') || '<p class="dica">Nada marcado para hoje.</p>'}</div></div>`; }).join('');
+    return `${t}<div class="ag-linha ${d === hoje() ? 'hoje' : ''}"><button class="ag-num" data-acao="ag-dia" data-dia="${d}" aria-label="Ver ${fmt(d, { day: 'numeric', month: 'long' })}"><small>${semana(d)}</small><b>${data(d).getDate()}</b></button><div>${l.map(x => `<button class="${classeItem(x)}" ${abreItem(x)}><b>${sinal(x)}${esc(x.titulo)}</b><small>${x.ini === undefined ? esc(x.sub) : `${relogio(x.ini)} às ${relogio(x.fim)}`}${x.tipo === 'data' ? '' : ' · ' + (NOMES[x.quem] || 'Casal')}</small></button>`).join('') || '<p class="dica">Nada marcado para hoje.</p>'}</div></div>`; }).join('');
   return `<div class="ag-rola ag-lista" id="ag-rola">${linhas || '<p class="vazio">Nada marcado nos próximos 60 dias.</p>'}</div>`;
 }
-const telaAgenda = () => `<div class="agenda">${naAula() ? deQuemAula() : ''}<div class="ag-topo"><button class="ag-mes-nome" data-acao="ver-mes" aria-expanded="${v.mesAberto}">${maiuscula(fmt(v.dia, { month: 'long' }))}<small>${v.dia.slice(0, 4)}</small>${ic('depois')}</button><button class="ag-hoje" data-acao="ag-hoje" aria-label="Ir para hoje">${data(hoje()).getDate()}</button>${escolheVisao()}${naAula() ? '' : `<button class="ico" data-acao="camadas" aria-label="Escolher o que aparece">${ic('menu')}</button>`}</div>${juntas() ? '<p class="dica ag-dica">Em verde, as duas estão livres (das 7h às 23h).</p>' : naAula() && !aulasDe(deQuem()).length ? `<p class="dica ag-dica">Toque num horário para colocar a primeira aula de ${NOMES[deQuem()]}.</p>` : ''}
+const telaAgenda = () => `<div class="agenda">${naAula() ? deQuemAula() : ''}<div class="ag-topo"><button class="ag-mes-nome" data-acao="ver-mes" aria-expanded="${v.mesAberto}">${maiuscula(fmt(v.dia, { month: 'long' }))}<small>${v.dia.slice(0, 4)}</small>${ic('depois')}</button><button class="ag-hoje" data-acao="ag-hoje" aria-label="Ir para hoje">${data(hoje()).getDate()}</button>${escolheVisao()}${naAula() ? '' : `<button class="ico" data-acao="camadas" aria-label="Escolher o que aparece">${ic('menu')}</button>`}</div>${naAula() && foraDoSemestre() || (juntas() ? '<p class="dica ag-dica">Em verde, as duas estão livres (das 7h às 23h).</p>' : naAula() && !aulasDe(deQuem()).length ? `<p class="dica ag-dica">Toque num horário para colocar a primeira aula de ${NOMES[deQuem()]}.</p>` : naAula() && semestre(deQuem()) ? LEGENDA : '')}
   ${v.mesAberto && visaoAgora() !== 'mes' ? `<div class="ag-pequeno"><div class="nav"><button data-acao="ag-mes" data-n="-1" aria-label="Mês anterior">${ic('antes')}</button><b>${mesAno(v.dia)}</b><button data-acao="ag-mes" data-n="1" aria-label="Próximo mês">${ic('depois')}</button></div>${gradeMes(v.dia)}</div>` : ''}
   ${visaoAgora() === 'mes' ? gradeMes(v.dia, true) : visaoAgora() === 'lista' ? programacao() : gradeHoras()}<button class="mais flutua" data-acao="${naAula() && !juntas() ? 'nova-aula' : 'ag-novo'}" aria-label="Adicionar">${ic('mais')}</button></div>`;
 TELAS.agenda = telaAgenda;
@@ -93,9 +116,9 @@ desenhar = function () {
   const y = $('#ag-rola')?.scrollTop, antes = rolagemDe; desenharSemAgenda();
   const r = $('#ag-rola'); document.body.classList.toggle('na-agenda', !!$('.agenda')); if (!r) { rolagemDe = ''; return; }
   const lista = visaoAgora() === 'lista'; rolagemDe = v.aba + (lista ? 'lista' + v.dia : 'horas');
-  if (y !== undefined && antes === rolagemDe) r.scrollTop = y; else if (!lista) r.scrollTop = Math.max(0, (v.dia === hoje() && !naAula() ? agoraMin() / 60 - 1.5 : 7) * HORA);
+  if (y !== undefined && antes === rolagemDe) r.scrollTop = y; else if (!lista) r.scrollTop = naAula() ? 0 : Math.max(0, (v.dia === hoje() ? agoraMin() / 60 - 1.5 : 7) * HORA);
 };
-setInterval(() => { const a = $('.agora'); if (a) a.style.top = agoraMin() / 60 * HORA + 'px'; }, 30000);
+setInterval(() => { const a = $('.agora'); if (a) a.style.top = alturaDe(agoraMin()) + 'px'; }, 30000);
 function andarAgenda(n) {
   v.dia = visaoAgora() === 'mes' ? somaMeses(v.dia, n) : somaDias(v.dia, n * passoVisao()); desenhar(); deslizar(n);
 }
@@ -115,6 +138,7 @@ Object.assign(ACOES, {
   'aula-dia-ver': b => { const i = itens[b.dataset.id], d = b.dataset.dia, s = semestre(i.dados.quem); abrir(esc(i.dados.nome), `<p class="dica">${NOMES[i.dados.quem]} · ${maiuscula(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</p>${s ? `<div id="aula-unica">${linhaAula(i, d, s, i.dados.quem)}</div>` : `<p>${i.dados.ini} às ${i.dados.fim}</p><p class="dica">Defina o semestre em Aulas para marcar a presença.</p>`}<button class="botao leve" data-acao="aula" data-id="${esc(i.id)}">Mudar o horário</button>`); },
   'conta-ver': b => { const i = itens[b.dataset.id]; v.mes = b.dataset.dia.slice(0, 7); v.finDe = i.dados.quem; v.fin = 'contas'; irPara('financas'); },
   'ag-dia': b => { v.dia = b.dataset.dia; mudarVisao('dia'); desenhar(); }, 'ag-hoje': () => { const n = Math.sign(difDias(v.dia, hoje())); v.dia = hoje(); rolagemDe = ''; desenhar(); if (n) deslizar(n); },
+  'ir-semestre': b => { v.dia = b.dataset.dia; rolagemDe = ''; desenhar(); deslizar(1); },
   'ag-mes': b => { v.dia = somaMeses(v.dia, +b.dataset.n); desenhar(); },
   camadas: () => abrir('O que aparece na agenda', Object.entries(CAMADAS).map(([k, n]) => `<label class="opcao"><input type="checkbox" name="camada" value="${k}" ${v.camadas[k] ? 'checked' : ''}><span>${n}</span></label>`).join('') + '<p class="dica">Vale só neste celular.</p>'),
 });
@@ -126,4 +150,4 @@ document.addEventListener('change', e => {
   if (e.target.name === 'camada') { v.camadas[e.target.value] = e.target.checked; gravar('camadas', v.camadas); desenhar(); }
 });
 // Tocar num horário vazio abre um compromisso naquele horário
-document.addEventListener('click', e => { if (!e.target.classList?.contains('ag-col')) return; const m = Math.min(1410, Math.floor((e.clientY - e.target.getBoundingClientRect().top) / HORA * 2) * 30); const d = e.target.dataset.dia; if (naAula() && !juntas()) formAula(undefined, { dia: data(d).getDay(), ini: relogio(m), fim: relogio(Math.min(1439, m + 110)) }); else formEvento(undefined, d, relogio(m)); });
+document.addEventListener('click', e => { if (!e.target.classList?.contains('ag-col')) return; const m = Math.min(1410, Math.floor((e.clientY - e.target.getBoundingClientRect().top) / regua.px * 2) * 30 + regua.h0 * 60); const d = e.target.dataset.dia; if (naAula() && !juntas()) formAula(undefined, { dia: data(d).getDay(), ini: relogio(m), fim: relogio(Math.min(1439, m + 110)) }); else formEvento(undefined, d, relogio(m)); });

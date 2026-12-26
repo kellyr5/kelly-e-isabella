@@ -1,9 +1,9 @@
 'use strict';
-/* Aulas: horário de cada uma, presença e horários livres em comum. Usa as funções do app.js. */
+/* Aulas: o dia, a semana, as faltas e as provas de cada uma, e o horário das duas juntas. Usa as funções do app.js. */
 Object.assign(DESENHOS, { aulas: '<path d="M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.500 2.200 5.500 2.200s4-.700 5.500-2.200v-4.500M21.500 9.500V15"/>' });
 ABAS.aulas = 'Aulas';
 const MINIMO = 75, DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'], ABRE = 7 * 60, FECHA = 23 * 60;
-Object.assign(v, { aulasDe: null, aulaVisao: ler('aulaVisao', 'semana'), diaAula: hoje(), diaJuntas: new Date().getDay() });
+Object.assign(v, { aulasDe: null, aulaVisao: ler('aulaVisao', 'dia') });
 const deQuem = () => v.aulasDe || eu;
 const minutos = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
 const relogio = m => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
@@ -49,15 +49,8 @@ function recadoFreq(r) {
   return [r.restam <= 2 || r.pct < MINIMO + 5 ? 'alerta' : 'bom', r.restam > 0 ? `Pode faltar mais ${aulas(r.restam)}.` : 'Coloque o fim do semestre para saber quantas faltas ainda cabem.'];
 }
 const NOME_ESTADO = { sim: 'Presença', nao: 'Falta', sem: 'Não teve aula', esquecida: 'Sem marcar: conta como falta', futura: 'Ainda vai acontecer' };
-const botoesPresenca = (i, d, e) => `<div class="presenca" role="group" aria-label="Presença em ${esc(i.dados.nome)}">${[['sim', 'Fui'], ['nao', 'Faltei'], ['sem', 'Não teve']].map(([k, n]) => `<button type="button" class="${k}" data-acao="aula-marca" data-id="${esc(i.id)}" data-dia="${d}" data-s="${k}" aria-pressed="${e === k || k === 'nao' && e === 'esquecida'}" ${e === 'futura' && k !== 'sem' && d > hoje() ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
+const botoesPresenca = (i, d, e) => `<div class="presenca" role="group" aria-label="Presença em ${esc(i.dados.nome)}">${[['sim', 'Fui'], ['nao', 'Faltei'], ['sem', 'Não teve']].map(([k, n]) => `<button type="button" class="${k}" data-acao="aula-marca" data-id="${esc(i.id)}" data-dia="${d}" data-s="${k}" aria-pressed="${e === k}" ${e === 'futura' && k !== 'sem' && d > hoje() ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
 const linhaAula = (i, d, s, q) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><i class="ponto ${cor(q, i.dados.nome)}"></i><span class="corpo"><b>${esc(i.dados.nome)}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${i.dados.ini} às ${i.dados.fim} · ${aulas(i.dados.n)} · ${NOME_ESTADO[e]}</small></span></div>${botoesPresenca(i, d, e)}</div>`; };
-function cartaoDia(q) {
-  const s = semestre(q), d = v.diaAula, l = aulasDe(q, data(d).getDay()), titulo = d === hoje() ? 'Hoje' : d === somaDias(hoje(), -1) ? 'Ontem' : maiuscula(fmt(d, { weekday: 'long' }));
-  const corpo = !s ? `<p class="vazio">Coloque o começo do semestre para contar as presenças. Aula que passar sem marcar vira falta.</p><button class="botao" data-acao="semestre">Definir o semestre</button>`
-    : `<div class="nav"><button data-acao="aula-dia" data-n="-1" aria-label="Dia anterior">${ic('antes')}</button><b>${titulo}, ${fmt(d, { day: 'numeric', month: 'long' })}</b><button data-acao="aula-dia" data-n="1" aria-label="Próximo dia">${ic('depois')}</button></div>
-      ${!temAula(s, d) ? '<p class="vazio">Fora do semestre.</p>' : l.length ? l.map(i => linhaAula(i, d, s, q)).join('') : '<p class="vazio">Nenhuma aula neste dia.</p>'}${d === hoje() ? '' : '<button class="link" data-acao="aula-hoje">Voltar para hoje</button>'}`;
-  return `<section class="cartao">${cab('check', 'Presença')}${corpo}</section>`;
-}
 // Presença e falta em porcentagem das aulas que já aconteceram; as duas sempre somam 100%
 const porcento = x => x === null ? '–' : `${String(x).replace('.', ',')}%`;
 function resumoFreq(q, n, titulo) {
@@ -67,25 +60,20 @@ function resumoFreq(q, n, titulo) {
     <span class="barra-freq ${r.dadas ? 'tem' : ''}"><i style="width:${r.pct ?? 0}%"></i></span><small class="recado">${texto}</small></span>`;
 }
 function cartaoFreq(q) {
-  const s = semestre(q), m = materias(q); if (!s || !m.length) return '';
-  return `<section class="cartao">${cab('aulas', 'Por matéria')}<p class="dica">Mínimo de ${MINIMO}% em cada matéria. Toque para ver e corrigir os dias.</p>${m.map(n => `<button class="freq" data-acao="materia" data-nome="${esc(n)}" data-q="${q}">${resumoFreq(q, n, true)}</button>`).join('')}
+  const s = semestre(q), risco = n => { const f = frequencia(q, n); return ({ ruim: 0, alerta: 1000 }[recadoFreq(f)[0]] ?? 2000) + (f.restam ?? 999); }, m = materias(q).map(n => ({ n, r: risco(n) })).sort((a, b) => a.r - b.r).map(x => x.n);
+  if (!m.length) return `<section class="cartao"><p class="vazio">Coloque as aulas de ${NOMES[q]} para acompanhar as faltas.</p><button class="botao" data-acao="nova-aula">Colocar a primeira aula</button></section>`;
+  if (!s) return '<section class="cartao"><p class="vazio">Coloque o começo e o fim do semestre para contar as faltas de cada matéria.</p><button class="botao" data-acao="semestre">Definir o semestre</button></section>';
+  const mal = m.filter(n => ['ruim', 'alerta'].includes(recadoFreq(frequencia(q, n))[0])), frase = !mal.length ? 'Tudo tranquilo nas faltas' : mal.length === 1 ? `Atenção com ${mal[0]}` : `Atenção com ${mal.length} matérias`;
+  return `<section class="cartao">${cab('aulas', esc(frase))}<p class="dica">Mínimo de ${MINIMO}% em cada matéria, da mais apertada para a mais folgada. Toque para ver e corrigir os dias.</p>${m.map(n => `<button class="freq" data-acao="materia" data-nome="${esc(n)}" data-q="${q}">${resumoFreq(q, n, true)}</button>`).join('')}
     <button class="link" data-acao="semestre">Semestre: ${fmt(s.inicio, { day: '2-digit', month: '2-digit' })}${s.fim ? ' a ' + fmt(s.fim, { day: '2-digit', month: '2-digit', year: 'numeric' }) : ' (sem fim definido)'} · mudar</button></section>`;
 }
 function verMateria(nome, q = deQuem()) {
   const s = semestre(q), topo = folha.open ? $('.folha')?.parentElement.scrollTop : 0;
   const l = aulasDe(q).filter(i => i.dados.nome === nome).flatMap(i => diasDaAula(i, s, s.fim && s.fim < hoje() ? s.fim : hoje()).map(d => ({ i, d }))).sort((a, b) => b.d.localeCompare(a.d) || b.i.dados.ini.localeCompare(a.i.dados.ini));
-  abrir(esc(nome), `<div id="materia" data-nome="${esc(nome)}" data-q="${q}">${resumoFreq(q, nome)}${l.map(({ i, d }) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><span class="corpo"><b>${maiuscula(semana(d))}, ${fmt(d, { day: '2-digit', month: '2-digit' })}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${i.dados.ini} às ${i.dados.fim} · ${NOME_ESTADO[e]}</small></span></div>${botoesPresenca(i, d, e)}</div>`; }).join('') || '<p class="vazio">Nenhuma aula até hoje.</p>'}</div>`);
+  abrir(esc(nome), `<div id="materia" data-nome="${esc(nome)}" data-q="${q}">${resumoFreq(q, nome)}${provasDe(q).filter(i => i.dados.materia === nome && !i.dados.feito && i.dados.data >= hoje()).map(i => linhaProva(i)).join('')}${l.map(({ i, d }) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><span class="corpo"><b>${maiuscula(semana(d))}, ${fmt(d, { day: '2-digit', month: '2-digit' })}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${i.dados.ini} às ${i.dados.fim} · ${NOME_ESTADO[e]}</small></span></div>${botoesPresenca(i, d, e)}</div>`; }).join('') || '<p class="vazio">Nenhuma aula até hoje.</p>'}</div>`);
   folha.scrollTop = topo;
 }
 
-/* ---------- horário da semana ---------- */
-function cartaoSemana(q) {
-  const l = aulasDe(q); if (!l.length) return `<section class="cartao">${cab('agenda', 'Horário da semana', 'nova-aula', 'Nova aula')}<p class="vazio">Coloque aqui as aulas de ${NOMES[q]}.</p></section>`;
-  const ini = Math.floor(Math.min(...l.map(i => minutos(i.dados.ini))) / 60) * 60, fim = Math.ceil(Math.max(...l.map(i => minutos(i.dados.fim))) / 60) * 60, dias = [1, 2, 3, 4, 5, 6, 0].filter(d => d && d < 6 || l.some(i => i.dados.dia === d)), pos = m => (m - ini) / (fim - ini) * 100;
-  const horas = Array.from({ length: (fim - ini) / 60 + 1 }, (_, k) => ini + k * 60);
-  return `<section class="cartao">${cab('agenda', 'Horário da semana', 'nova-aula', 'Nova aula')}<div class="semana" style="--dias:${dias.length}"><span></span>${dias.map(d => `<b>${DIAS[d].slice(0, 3)}</b>`).join('')}
-    <div class="regua" style="height:${(fim - ini) * .62}px">${horas.map(h => `<small style="top:${pos(h)}%">${h / 60}h</small>`).join('')}</div>${dias.map(d => `<div class="coluna">${l.filter(i => i.dados.dia === d).map(i => `<button class="bloco ${cor(q, i.dados.nome)}" data-acao="aula" data-id="${esc(i.id)}" style="top:${pos(minutos(i.dados.ini))}%;height:${pos(minutos(i.dados.fim)) - pos(minutos(i.dados.ini))}%" aria-label="${esc(i.dados.nome)}, ${DIAS[d]}, ${i.dados.ini} às ${i.dados.fim}. Editar">${esc(i.dados.nome)}<small>${i.dados.ini}</small></button>`).join('')}</div>`).join('')}</div><p class="dica">Toque numa aula para mudar.</p></section>`;
-}
 function formAula(id, novo) {
   const a = itens[id]?.dados || { quem: DUAS.includes(deQuem()) ? deQuem() : eu, dia: 1, ini: '', fim: '', nome: '', ...novo };
   abrir(id ? 'Editar aula' : 'Nova aula', `<form data-form="aula" data-id="${esc(id || '')}">${campo('Matéria', `<input name="nome" required maxlength="40" list="lista-materias" autocomplete="off" placeholder="Cálculo 1" value="${esc(a.nome)}"><datalist id="lista-materias">${materias(a.quem).map(m => `<option value="${esc(m)}">`).join('')}</datalist>`)}
@@ -112,32 +100,45 @@ function livres(ocupado) { // o que sobra entre 7h e 23h
   if (m < FECHA) l.push([m, FECHA]);
   return l.filter(([a, b]) => b > a);
 }
-const ocupadas = (q, dia) => aulasDe(q, dia).map(i => [minutos(i.dados.ini), minutos(i.dados.fim)]);
-const livresJuntas = dia => livres([...ocupadas('kelly', dia), ...ocupadas('isabella', dia)]);
-const somaMin = l => l.reduce((s, [a, b]) => s + b - a, 0);
-function telaJuntas() {
-  const dia = v.diaJuntas, juntas = livresJuntas(dia), boas = juntas.filter(([a, b]) => b - a >= 30), pos = m => (m - ABRE) / (FECHA - ABRE) * 100, sem = ['kelly', 'isabella'].filter(q => !aulasDe(q).length);
-  const maior = l => l.reduce((m, x) => x[1] - x[0] > m[1] - m[0] ? x : m, [0, 0]);
-  return `<section class="cartao">${cab('agenda', 'Horários das duas')}${sem.length ? `<p class="dica">${sem.map(q => NOMES[q]).join(' e ')} ainda não ${sem.length > 1 ? 'colocaram' : 'colocou'} o horário, então aparece livre o dia todo.</p>` : ''}
-    <div class="chips dias">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button data-acao="dia-juntas" data-n="${d}" aria-pressed="${d === dia}" aria-label="${DIAS[d]}">${DIAS[d].slice(0, 3)}</button>`).join('')}</div>
-    <div class="juntas"><span></span><b class="kelly">Kelly</b><b class="isabella">Isabella</b><div class="regua">${Array.from({ length: 9 }, (_, k) => ABRE + k * 120).map(m => `<small style="top:${pos(m)}%">${m / 60}h</small>`).join('')}</div>
-      <div class="faixas">${juntas.map(([a, b]) => `<i class="livre" style="top:${pos(a)}%;height:${pos(b) - pos(a)}%"></i>`).join('')}${['kelly', 'isabella'].map((q, k) => aulasDe(q, dia).map(i => `<span class="ocupada ${q}" style="left:${k * 50}%;top:${pos(minutos(i.dados.ini))}%;height:${pos(minutos(i.dados.fim)) - pos(minutos(i.dados.ini))}%">${esc(i.dados.nome)}<small>${i.dados.ini} às ${i.dados.fim}</small></span>`).join('')).join('')}</div></div>
-    <p class="dica">Em verde, as duas estão livres (entre 7h e 23h).</p></section>
-  <section class="cartao">${cab('check', `${DIAS[dia]}: ${duracao(somaMin(juntas))} livres juntas`)}${boas.map(([a, b]) => `<div class="linha"><span class="corpo">${relogio(a)} às ${relogio(b)}</span><b class="valor">${duracao(b - a)}</b></div>`).join('') || '<p class="vazio">Nenhum horário livre em comum de 30 minutos ou mais.</p>'}</section>
-  <section class="cartao">${cab('aulas', 'Na semana')}${[1, 2, 3, 4, 5, 6, 0].map(d => { const l = livresJuntas(d), m = maior(l); return `<button class="linha" data-acao="dia-juntas" data-n="${d}"><span class="corpo">${DIAS[d]}<small>${m[1] ? `Maior tempo: ${relogio(m[0])} às ${relogio(m[1])}` : 'Sem horário em comum'}</small></span><b class="valor">${duracao(somaMin(l))}</b></button>`; }).join('')}</section>`;
-}
 const deQuemAula = () => `<div class="seg-abas" role="group" aria-label="Ver horário">${[['kelly', 'Kelly'], ['isabella', 'Isabella'], ['juntas', 'Juntas']].map(([k, n]) => `<button data-acao="aulas-ver" data-q="${k}" aria-pressed="${deQuem() === k}">${n}</button>`).join('')}</div>`;
+// Uma linha de abas à vista, no lugar da lista escondida; Kelly/Isabella/Juntas fica acima porque muda de quem é, não o que se vê
+const ABAS_AULA = () => juntas() ? { dia: 'Dia', semana: 'Semana', mes: 'Mês', provas: 'Provas' } : { dia: 'Hoje', semana: 'Semana', mes: 'Mês', lista: 'Faltas', provas: 'Provas' };
+const visaoAula = () => v.aulaVisao in ABAS_AULA() ? v.aulaVisao : v.aulaVisao === 'tres' ? 'semana' : 'dia';
+const topoAulas = () => `${deQuemAula()}<div class="abas-aula" role="tablist" aria-label="O que ver em Aulas">${Object.entries(ABAS_AULA()).map(([k, n]) => `<button role="tab" data-acao="aula-visao" data-k="${k}" aria-selected="${k === visaoAula()}">${n}</button>`).join('')}</div>`;
+function proximaAula(q) { // a de agora ou a primeira que vem, em até duas semanas
+  const s = semestre(q), m = agoraMin();
+  for (let k = 0; k < 15; k++) {
+    const d = somaDias(hoje(), k); if (s && !temAula(s, d)) continue;
+    const i = aulasDe(q, data(d).getDay()).find(i => (k || minutos(i.dados.fim) > m) && estadoAula(i, d, s || {}) !== 'sem'); if (i) return { i, d, agora: !k && minutos(i.dados.ini) <= m };
+  }
+}
+function cartaoProxima(q) {
+  const p = proximaAula(q); if (!p) return ''; const { i: { dados: a }, d, agora } = p, falta = minutos(a.ini) - agoraMin();
+  return `<div class="proxima ${q}"><small>${agora ? 'Agora' : 'Próxima aula'}</small><b>${esc(a.nome)}</b><span>${agora ? `até ${a.fim}` : d === hoje() ? `hoje às ${a.ini}, em ${duracao(falta)}` : `${d === somaDias(hoje(), 1) ? 'amanhã' : `${fmt(d, { weekday: 'long' })}, ${fmt(d, { day: '2-digit', month: '2-digit' })}`} às ${a.ini}`}</span></div>`;
+}
+const semMarcar = (q, s) => aulasDe(q).flatMap(i => diasDaAula(i, s, s.fim && s.fim < hoje() ? s.fim : hoje()).filter(d => d !== v.dia && estadoAula(i, d, s) === 'esquecida').map(d => ({ i, d }))).sort((a, b) => b.d.localeCompare(a.d) || b.i.dados.ini.localeCompare(a.i.dados.ini));
+const linhaDia = (i, d, s) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><span class="corpo"><b>${esc(i.dados.nome)}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${maiuscula(semana(d))}, ${fmt(d, { day: '2-digit', month: '2-digit' })} · ${i.dados.ini}</small></span></div>${botoesPresenca(i, d, e)}</div>`; };
+function telaHoje(q) {
+  if (!aulasDe(q).length) return `<section class="cartao"><p class="vazio">Coloque o horário de ${NOMES[q]}: as aulas aparecem aqui todo dia, com a presença a um toque.</p><button class="botao" data-acao="nova-aula">Colocar a primeira aula</button></section>`;
+  const s = semestre(q), d = v.dia, eHoje = d === hoje(), faixa = somaDias(d, -data(d).getDay()), l = aulasDe(q, data(d).getDay()), folga = folgaDe(s, d) || comemorativas(d, d).find(x => x.feriado)?.nome, atras = s ? semMarcar(q, s) : [];
+  const provas = provasDe(q).filter(i => !i.dados.feito && (i.dados.data >= hoje() || pendente(i.dados))).slice(0, 3);
+  return `${eHoje ? cartaoProxima(q) : ''}<section class="cartao" id="aulas-dia"><div class="ag-semana">${Array.from({ length: 7 }, (_, k) => somaDias(faixa, k)).map(x => `<button data-acao="dia" data-dia="${x}" class="${x === hoje() ? 'hoje' : ''}" ${x === d ? 'aria-current="date"' : ''} aria-label="${fmt(x, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${'DSTQQSS'[data(x).getDay()]}</small><b>${data(x).getDate()}</b></button>`).join('')}</div>
+    <div class="nav"><button data-acao="aula-dia" data-n="-1" aria-label="Dia anterior">${ic('antes')}</button><b>${eHoje ? 'Hoje' : d === somaDias(hoje(), -1) ? 'Ontem' : maiuscula(fmt(d, { weekday: 'long' }))}, ${fmt(d, { day: 'numeric', month: 'long' })}</b><button data-acao="aula-dia" data-n="1" aria-label="Próximo dia">${ic('depois')}</button></div>
+    ${!s ? `${l.map(i => `<button class="linha" data-acao="aula" data-id="${esc(i.id)}"><span class="corpo">${esc(i.dados.nome)}<small>${i.dados.ini} às ${i.dados.fim}</small></span></button>`).join('')}<p class="dica fim">Coloque o começo do semestre para contar as presenças.</p><button class="botao" data-acao="semestre">Definir o semestre</button>`
+      : !temAula(s, d) ? foraDoSemestre() || '<p class="vazio">Fora do semestre.</p>' : `${folga ? `<p class="dica fim">${esc(folga)}: sem aula, a não ser que você marque.</p>` : ''}${l.map(i => linhaAula(i, d, s, q)).join('') || '<p class="vazio">Nenhuma aula neste dia.</p>'}`}${eHoje ? '' : '<button class="link" data-acao="aula-hoje">Voltar para hoje</button>'}</section>
+  ${atras.length ? `<section class="cartao">${cab('check', 'Ficaram sem marcar')}<p class="dica">Enquanto não marcar, conta como falta.</p>${atras.slice(0, 3).map(({ i, d }) => linhaDia(i, d, s)).join('')}${atras.length > 3 ? `<p class="amanha">E mais ${atras.length - 3}. Marcando estas, as outras aparecem.</p>` : ''}</section>` : ''}
+  <section class="cartao">${cabIr('Provas e trabalhos', '', 'nova-prova', 'Nova prova ou trabalho', 'data-acao="aula-visao" data-k="provas"')}${provas.map(i => linhaProva(i)).join('') || '<p class="vazio">Nada marcado.</p>'}</section>`;
+}
 TELAS.aulas = () => {
-  if (v.aulaVisao !== 'lista') return telaAgenda();
-  const q = deQuem(), abas = `${deQuemAula()}<div class="ag-topo"><b class="ag-mes-nome">${q === 'juntas' ? 'Tempo livre na semana' : 'Presença e faltas'}</b>${escolheVisao()}</div>`;
-  if (q === 'juntas') return abas + telaJuntas();
-  return abas + (aulasDe(q).length ? cartaoFreq(q) + cartaoDia(q) : '') + cartaoSemana(q);
+  const x = visaoAula(), q = deQuem(); if (x === 'provas') return topoAulas() + telaProvas(q);
+  if (x === 'semana' || x === 'mes' || q === 'juntas') return telaAgenda();
+  return topoAulas() + (x === 'dia' ? telaHoje(q) : cartaoFreq(q));
 };
 Object.assign(ACOES, {
   'aulas-ver': b => { v.aulasDe = b.dataset.q; desenhar(); scrollTo(0, 0); }, 'nova-aula': () => formAula(), aula: b => formAula(b.dataset.id), semestre: () => formSemestre(), 'folga-ver': b => { v.aulasDe = b.dataset.id; formSemestre(); },
   'folga-mais': () => trocaFolgas((l, f) => { if (!f.folgaD.value) { f.folgaD.focus(); return l; } const r = juntaFolga(l, f.folgaD.value, f.folgaN.value); f.folgaD.value = f.folgaN.value = ''; return r; }), 'folga-tira': b => trocaFolgas(l => l.filter(x => x.d !== b.dataset.dia)), materia: b => verMateria(b.dataset.nome, b.dataset.q),
-  'aula-dia': b => { v.diaAula = somaDias(v.diaAula, +b.dataset.n); desenhar(); }, 'aula-hoje': () => { v.diaAula = hoje(); desenhar(); },
-  'dia-juntas': b => { v.diaJuntas = +b.dataset.n; desenhar(); if (b.classList.contains('linha')) scrollTo(0, 0); },
+  'aula-dia': b => { v.dia = somaDias(v.dia, +b.dataset.n); desenhar(); }, 'aula-hoje': () => { v.dia = hoje(); desenhar(); },
+  'aula-visao': b => { const k = b.dataset.k; if (k === 'dia') v.dia = hoje(); mudarVisao(k); desenhar(); scrollTo(0, 0); $(`.abas-aula [data-k=${k}]`).focus({ preventScroll: true }); },
   'aula-marca': b => {
     const { id, dia, s } = b.dataset, k = chavePresenca(id, dia), m = itens[k];
     if (m && !m.apagado && m.dados.s === s) apagar(k); else salvar('presenca', { aula: id, data: dia, s }, k);   // tocar de novo desmarca

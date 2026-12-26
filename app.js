@@ -333,13 +333,15 @@ const rodape = (id, extra = '') => `<p class="erro" role="alert"></p><button cla
 
 // Quando avisar, em minutos antes. Com horário e sem horário têm opções diferentes; quem envia é o banco (nuvem/10)
 const AVISAR = { hora: [[10, '10 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 dia antes']], dia: [[0, 'No dia, às 8h'], [1440, '1 dia antes'], [10080, '1 semana antes']] };
-const avisosDe = (e, k) => e.lembrar && !!e.hora === (k === 'hora') ? e.lembrar : [k === 'hora' ? 60 : 0];
-const campoAvisos = e => Object.entries(AVISAR).map(([k, l]) => `<div class="campo" id="avisar-${k}" role="group" aria-label="Quando avisar" ${!!e.hora === (k === 'hora') ? '' : 'hidden'}>Quando avisar<div class="marcas">${l.map(([m, n]) => `<label><input type="checkbox" name="avisar-${k}" value="${m}" ${avisosDe(e, k).includes(m) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`).join('') + '<p class="dica" id="sem-aviso" hidden>Este compromisso não vai avisar.</p>';
+const avisosDe = (e, k) => e.lembrar && (e.prova || !!e.hora === (k === 'hora')) ? e.lembrar : [k === 'hora' ? 60 : 0];
+const campoAvisos = (e, opcoes = AVISAR) => Object.entries(opcoes).map(([k, l]) => `<div class="campo" id="avisar-${k}" role="group" aria-label="Quando avisar" ${!!e.hora === (k === 'hora') ? '' : 'hidden'}>Quando avisar<div class="marcas">${l.map(([m, n]) => `<label><input type="checkbox" name="avisar-${k}" value="${m}" ${avisosDe(e, k).includes(m) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`).join('') + '<p class="dica" id="sem-aviso" hidden>Nenhum aviso marcado: não vai avisar.</p>';
 function ajustarEvento() {
-  const f = $('form[data-form=evento]', folha); if (!f) return; const k = f.hora.value ? 'hora' : 'dia';
+  const f = $('form[data-form=evento],form[data-form=prova]', folha); if (!f) return; const trab = f.dataset.form === 'prova' && f.prova.value === 'trabalho', k = f.hora.value ? 'hora' : 'dia';
   $('#avisar-hora').hidden = k !== 'hora'; $('#avisar-dia').hidden = k !== 'dia'; $('#sem-aviso').hidden = !!f.querySelector(`[name=avisar-${k}]:checked`);
+  if (f.dataset.form === 'prova') { $('#campo-fim').hidden = trab; $('#rotulo-hora').textContent = trab ? 'Entregar até (opcional)' : 'Começa (opcional)'; }
 }
 function formEvento(id, dia, hora) {
+  if (itens[id]?.dados.prova) return formProva(id);
   const e = itens[id]?.dados || { data: dia || (v.aba === 'agenda' ? v.dia : hoje()), hora, fim: hora && hora < '23:00' ? relogio(minutos(hora) + 60) : '', quem: 'casal' }, rep = e.repete;
   abrir(id ? 'Editar compromisso' : 'Novo compromisso', `<form data-form="evento" data-id="${esc(id || '')}">
     ${campo('O quê', `<input name="titulo" required maxlength="120" value="${esc(e.titulo)}">`)}
@@ -495,11 +497,11 @@ const ACOES = {
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-acao],[data-aba]'); if (!b) return;
-  if (b.dataset.aba) { if (b.dataset.aba === 'financas') v.fin = 'resumo'; irPara(b.dataset.aba); } else ACOES[b.dataset.acao](b);
+  if (b.dataset.aba) { if (b.dataset.aba === 'financas') v.fin = 'resumo'; if (b.dataset.aba === 'aulas') v.dia = hoje(); irPara(b.dataset.aba); } else ACOES[b.dataset.acao](b);
 });
 document.addEventListener('input', e => {
   if (e.target.form?.dataset.form === 'boleto') ajustarConta();
-  if (e.target.form?.dataset.form === 'evento') ajustarEvento();
+  if (['evento', 'prova'].includes(e.target.form?.dataset.form)) ajustarEvento();
   if (e.target.name === 'tema') { gravar('tema', e.target.value); porTema(); }
   if (e.target.id === 'busca') { v.busca = e.target.value; $('#docs').innerHTML = listaDocs(); } });
 document.addEventListener('change', e => {

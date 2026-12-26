@@ -26,7 +26,7 @@ function linhaHoje(x) {
 TELAS.inicio = () => {
   const h = hoje(), am = somaDias(h, 1), dois = agendaDe(h, am, TUDO), l = dois.get(h), meu = l.filter(x => x.quem === eu || x.quem === 'casal'), am1 = dois.get(am).filter(x => x.quem === eu || x.quem === 'casal'), hr = new Date().getHours();
   const contas = [...atrasadas(), ...[mesAgora(), mesMais(mesAgora(), 1)].flatMap(boletosDoMes)].filter(x => !x.pago && x.vence <= somaDias(h, 5) && (x.b.quem === eu || x.b.quem === 'casal'));
-  const foto = itens.capa?.dados?.foto, prox = ocorrencias(am, somaDias(h, 180)).slice(0, 3), festa = comemorativas(h, somaDias(h, 120))[0], emDias = difDias(h, festa.d);
+  const foto = itens.capa?.dados?.foto, prox = ocorrencias(am, somaDias(h, 180)).filter(o => !o.e.feito).slice(0, 3), festa = comemorativas(h, somaDias(h, 120))[0], emDias = difDias(h, festa.d);
   const falta = compras().filter(i => !i.dados.comprado).sort((a, b) => a.dados.criado - b.dados.criado), grupos = porCategoria(falta), dev = acertoDoMes(mesAgora()), devAntes = acertosAbertos(mesAgora());
   return `<button class="capa" data-acao="foto" aria-label="Trocar a foto de vocês">${foto ? `<img src="${esc(foto)}" alt="">` : '<span class="mono">K &amp; I<small>Toque para colocar uma foto de vocês</small></span>'}
       <span class="leg"><span>${maiuscula(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</span><b>${hr < 5 || hr >= 18 ? 'Boa noite' : hr < 12 ? 'Bom dia' : 'Boa tarde'}, ${NOMES[eu]}</b></span></button>${faixaDoDia(l)}

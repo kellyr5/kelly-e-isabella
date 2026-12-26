@@ -98,4 +98,4 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Aulas: abas Hoje, Semana, Mês, Faltas e Provas. Prova e trabalho (`provas.js`) são compromissos com o campo `prova`; os avisos deles usam `nuvem/11-provas-e-trabalhos.sql`, que se roda depois do 10.
 - Validade dos documentos: `validade.js` guarda `vence` e `lembrar` (dias antes); quem avisa é `nuvem/12-validade-dos-documentos.sql`, que se roda depois do 11.
 - Cantinho: `cantinho.js` (tempo juntas, datas especiais, lista de desejos) e `ideias.js` (ideias prontas para sortear). Não precisa de SQL.
-- Aulas que não são toda semana (`cada`, `desde`, `datas`) e carga horária (`carga`, 1 aula = 50 minutos): o aviso de presença usa `nuvem/13-aulas-que-nao-sao-toda-semana.sql`, que se roda depois do 12.
+- Aulas que não são toda semana (`cada`, `desde`, `datas`) e carga horária (`carga`, 1 aula = 1 hora): o aviso de presença usa `nuvem/13-aulas-que-nao-sao-toda-semana.sql`, que se roda depois do 12.

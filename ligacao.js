@@ -32,7 +32,7 @@ function cartaoVoz(minha) { // a janela flutuante só mostra vídeo; na chamada 
   if (minha.cartao) return minha.cartao;
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 320; c.height = 320;
   minha.desenhar = () => {
-    x.fillStyle = '#17141a'; x.fillRect(0, 0, 320, 320); x.fillStyle = minha.com === 'kelly' ? '#6d3fa0' : '#0b6e6a'; x.beginPath(); x.arc(160, 120, 70, 0, 7); x.fill();
+    x.fillStyle = '#17141a'; x.fillRect(0, 0, 320, 320); x.fillStyle = minha.com === 'kelly' ? '#2563c9' : '#c93a32'; x.beginPath(); x.arc(160, 120, 70, 0, 7); x.fill();
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '600 70px sans-serif'; x.fillText(NOMES[minha.com][0], 160, 145); x.font = '30px sans-serif'; x.fillText(NOMES[minha.com], 160, 235); x.fillText($('#lig-estado')?.textContent || '', 160, 280);
   };
   minha.desenhar(); const el = minha.cartao = Object.assign(document.createElement('video'), { muted: true, playsInline: true, className: 'cartao-voz cheio', srcObject: c.captureStream() });

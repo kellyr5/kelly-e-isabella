@@ -1,7 +1,7 @@
 'use strict';
 /* Agenda por horário: compromissos, aulas, tarefas, contas e datas numa tela só. */
 const VISOES = { lista: 'Programação', dia: 'Dia', tres: '3 dias', semana: 'Semana', mes: 'Mês' };
-const CAMADAS = { kelly: 'Kelly', isabella: 'Isabella', casal: 'Casal', aulas: 'Aulas', tarefas: 'Tarefas', contas: 'Contas a pagar', datas: 'Datas e feriados' };
+const CAMADAS = { kelly: 'Kelly', isabella: 'Isabella', casal: 'Casal', aulas: 'Aulas', tarefas: 'Tarefas', contas: 'Contas a pagar', datas: 'Datas e feriados', livre: 'Tempo livre das duas' };
 Object.assign(v, { visao: ler('visao', 'dia'), camadas: { ...Object.fromEntries(Object.keys(CAMADAS).map(k => [k, true])), ...ler('camadas', {}) } });
 if (!(v.visao in VISOES)) v.visao = 'dia';
 // A tela de Aulas usa a mesma agenda, só com as aulas (e, em Juntas, também os compromissos)
@@ -59,8 +59,12 @@ function ladoDuas(l) { // em Juntas, Kelly fica sempre à esquerda e Isabella à
   return [...lado(casal), ...['kelly', 'isabella'].flatMap((q, k) => lado(l.filter(x => x.quem === q)).map(o => ({ x: o.x, esq: k * 50 + o.esq / 2, larg: o.larg / 2 })))];
 }
 
+// Cada uma no seu lado quando as duas têm horário no dia; sozinha, ocupa a largura toda
+const temDuas = l => juntas() || ['kelly', 'isabella'].every(q => l.some(x => x.ini !== undefined && x.quem === q));
 /* ---------- telas ---------- */
-const classeItem = x => `item ${x.tipo} ${x.quem in NOMES ? x.quem : 'casal'} ${x.feito ? 'feito' : ''} ${x.estado ? 'e-' + x.estado : ''}`;
+const classeItem = x => `item ${x.tipo} ${x.quem in NOMES ? x.quem : 'casal'} ${x.feito ? 'feito' : ''} ${x.estado && (x.nula || naAula() && !juntas()) ? 'e-' + x.estado : ''}`;
+const quemAgenda = () => { const l = [['kelly', 'Kelly'], ['isabella', 'Isabella'], ['casal', 'Casal'], ['livre', 'Livres juntas']], d = ([k, n]) => `<i></i>${n}`; return juntas() ? `<div class="quem-ag">${l.map(x => `<span class="${x[0]}">${d(x)}</span>`).join('')}</div>`
+  : `<div class="quem-ag" id="quem-ag" role="group" aria-label="Mostrar na agenda">${l.map(x => `<button class="${x[0]}" data-acao="camada" data-k="${x[0]}" aria-pressed="${!!v.camadas[x[0]]}">${d(x)}</button>`).join('')}<button data-acao="camadas">Mais opções</button></div>`; };
 const sinal = x => x.tipo === 'tarefa' ? (x.feito ? '✓ ' : '○ ') : { sim: '✓ ', nao: '✕ ', esquecida: '? ' }[x.estado] || '';
 const LEGENDA = `<div class="legenda-aula" aria-label="Cores das aulas">${[['sim', '✓ Fui'], ['nao', '✕ Faltei'], ['esquecida', '? Sem marcar'], ['sem', 'Não teve']].map(([k, n]) => `<span class="e-${k}">${n}</span>`).join('')}</div>`;
 function foraDoSemestre() { // olhando um dia fora das aulas: atalho para o começo delas
@@ -83,20 +87,21 @@ const soUteis = () => { const l = naAula() && !juntas() ? aulasDe(deQuem()) : []
 const util = d => data(d).getDay() % 6 > 0;
 let regua = { h0: 0, h1: 24, px: HORA };
 const alturaDe = min => (min / 60 - regua.h0) * regua.px;
-function medirRegua(n) {
-  const l = naAula() ? juntas() ? [] : aulasDe(deQuem()) : null; if (!l) return { h0: 0, h1: 24, px: HORA };
-  const h0 = l.length ? Math.min(...l.map(i => Math.floor(minutos(i.dados.ini) / 60))) : 7, h1 = l.length ? Math.max(...l.map(i => Math.ceil(minutos(i.dados.fim) / 60))) : 23;
-  return { h0, h1, px: Math.max(n === 7 ? 36 : 48, Math.min(HORA, Math.floor((innerHeight - 330) / (h1 - h0)))) };
+function medirRegua(n, dias) { // o dia começa às 6h (7h em Aulas), a não ser que haja algo antes
+  const l = [...dias.values()].flat().filter(x => x.ini !== undefined), fixas = naAula() && !juntas() ? aulasDe(deQuem()).map(i => ({ ini: minutos(i.dados.ini), fim: minutos(i.dados.fim) })) : [];
+  const t = [...l, ...fixas], base = !naAula() ? [6, 24] : juntas() || !t.length ? [7, 23] : [24, 0];
+  const h0 = Math.min(base[0], ...t.map(x => Math.floor(x.ini / 60))), h1 = Math.max(base[1], ...t.map(x => Math.min(24, Math.ceil(x.fim / 60))));
+  return { h0, h1, px: !naAula() ? HORA : Math.max(n === 7 ? 36 : 48, Math.min(HORA, Math.floor((innerHeight - 330) / (h1 - h0)))) };
 }
 function gradeHoras() {
   const n = passoVisao(), ini = primeiroDia(), dias = agendaDe(ini, somaDias(ini, n - 1)), faixa = somaDias(v.dia, -data(v.dia).getDay());
   if (n === 7 && soUteis()) for (const d of [...dias.keys()]) if (!util(d)) dias.delete(d);
-  const cols = dias.size, { h0, h1 } = regua = medirRegua(n);
+  const cols = dias.size, { h0, h1 } = regua = medirRegua(n, dias), verLivre = juntas() || !naAula() && v.camadas.livre, todos = !verLivre || juntas() ? dias : agendaDe(ini, somaDias(ini, n - 1), TUDO);
   const topo = n === 1 ? `<div class="ag-semana">${Array.from({ length: 7 }, (_, k) => somaDias(faixa, k)).map(d => `<button data-acao="dia" data-dia="${d}" class="${d === hoje() ? 'hoje' : ''}" ${d === v.dia ? 'aria-current="date"' : ''} aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${'DSTQQSS'[data(d).getDay()]}</small><b>${data(d).getDate()}</b></button>`).join('')}</div>`
     : `<div class="ag-cols ag-dias" style="--n:${cols}"><span></span>${[...dias.keys()].map(d => `<button data-acao="ag-dia" data-dia="${d}" class="${d === hoje() ? 'hoje' : ''}" aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${semana(d)}</small><b>${data(d).getDate()}</b></button>`).join('')}</div>`;
   const inteiros = [...dias.values()].map(l => l.filter(x => x.ini === undefined));
   return `${topo}${inteiros.some(l => l.length) ? `<div class="ag-cols ag-inteiro" style="--n:${cols}"><span></span>${inteiros.map(l => `<div>${l.map(pilula).join('')}</div>`).join('')}</div>` : ''}
-    <div class="ag-rola" id="ag-rola" tabindex="0" aria-label="Horários"><div class="ag-cols ag-horas" style="--n:${cols};height:${(h1 - h0) * regua.px}px;--hora:${regua.px}px"><div class="ag-regua">${Array.from({ length: h1 - h0 - 1 }, (_, k) => h0 + k + 1).map(h => `<small style="top:${alturaDe(h * 60)}px">${p2(h)}:00</small>`).join('')}</div>${[...dias].map(([d, l]) => `<div class="ag-col" data-dia="${d}">${juntas() ? livresNoDia(l).map(([a, b]) => `<i class="livre" style="top:${alturaDe(a)}px;height:${(b - a) / 60 * regua.px}px">${n < 7 ? `<small>Livres ${duracao(b - a)}</small>` : ''}</i>`).join('') : ''}${(juntas() && n < 7 ? ladoDuas : lado)(l.filter(x => x.ini !== undefined)).map(({ x, esq, larg }) => `<button class="${classeItem(x)}" ${abreItem(x)} style="top:${alturaDe(x.ini)}px;height:${(x.fim - x.ini) / 60 * regua.px - 2}px;left:${esq}%;width:calc(${larg}% - 2px)" aria-label="${esc(x.titulo)}, ${NOMES[x.quem] || 'Casal'}, ${relogio(x.ini)} às ${relogio(x.fim)}${x.estado ? ', ' + NOME_ESTADO[x.estado] : ''}">${juntas() && n === 7 && larg < 60 ? '' : `${x.tipo === 'aula' && x.fim - x.ini >= 45 ? '' : sinal(x)}${esc(x.titulo)}${x.fim - x.ini >= 45 ? `<small>${x.tipo === 'aula' ? sinal(x) : ''}${relogio(x.ini)}${n < 7 ? ' às ' + relogio(x.fim) : ''}</small>` : ''}`}</button>`).join('')}${d === hoje() && agoraMin() > h0 * 60 && agoraMin() < h1 * 60 ? `<i class="agora" style="top:${alturaDe(agoraMin())}px"></i>` : ''}</div>`).join('')}</div></div>`;
+    <div class="ag-rola" id="ag-rola" tabindex="0" aria-label="Horários"><div class="ag-cols ag-horas" style="--n:${cols};height:${(h1 - h0) * regua.px}px;--hora:${regua.px}px"><div class="ag-regua">${Array.from({ length: h1 - h0 - 1 }, (_, k) => h0 + k + 1).map(h => `<small style="top:${alturaDe(h * 60)}px">${p2(h)}:00</small>`).join('')}</div>${[...dias].map(([d, l]) => `<div class="ag-col ${n < 7 && temDuas(l) ? 'duas' : ''}" data-dia="${d}">${verLivre && (juntas() || d >= hoje()) ? livresNoDia(todos.get(d)).map(([a, b]) => `<i class="livre" style="top:${alturaDe(a)}px;height:${(b - a) / 60 * regua.px}px">${b - a >= 60 ? `<small>${n < 7 ? 'Livres ' : ''}${duracao(b - a)}</small>` : ''}</i>`).join('') : ''}${(temDuas(l) ? ladoDuas : lado)(l.filter(x => x.ini !== undefined)).map(({ x, esq, larg }) => `<button class="${classeItem(x)} ${n === 7 && larg < 60 ? 'estreito' : ''}" ${abreItem(x)} style="top:${alturaDe(x.ini)}px;height:${(x.fim - x.ini) / 60 * regua.px - 2}px;left:${esq}%;width:calc(${larg}% - 2px)" aria-label="${esc(x.titulo)}, ${NOMES[x.quem] || 'Casal'}, ${relogio(x.ini)} às ${relogio(x.fim)}${x.estado ? ', ' + NOME_ESTADO[x.estado] : ''}">${n === 7 && larg < 60 ? sinal(x) + esc(x.titulo) : `${x.tipo === 'aula' && x.fim - x.ini >= 45 ? '' : sinal(x)}${esc(x.titulo)}${x.fim - x.ini >= 45 ? `<small>${x.tipo === 'aula' ? sinal(x) : ''}${relogio(x.ini)}${n < 3 || n < 7 && larg > 60 ? ' às ' + relogio(x.fim) : ''}</small>` : ''}`}</button>`).join('')}${d === hoje() && agoraMin() > h0 * 60 && agoraMin() < h1 * 60 ? `<i class="agora" style="top:${alturaDe(agoraMin())}px"></i>` : ''}</div>`).join('')}</div></div>`;
 }
 function programacao() {
   const dias = agendaDe(v.dia, somaDias(v.dia, 60)); let mes = '';
@@ -104,7 +109,7 @@ function programacao() {
     return `${t}<div class="ag-linha ${d === hoje() ? 'hoje' : ''}"><button class="ag-num" data-acao="ag-dia" data-dia="${d}" aria-label="Ver ${fmt(d, { day: 'numeric', month: 'long' })}"><small>${semana(d)}</small><b>${data(d).getDate()}</b></button><div>${l.map(x => `<button class="${classeItem(x)}" ${abreItem(x)}><b>${sinal(x)}${esc(x.titulo)}</b><small>${x.ini === undefined ? esc(x.sub) : `${relogio(x.ini)} às ${relogio(x.fim)}`}${x.tipo === 'data' ? '' : ' · ' + (NOMES[x.quem] || 'Casal')}</small></button>`).join('') || '<p class="dica">Nada marcado para hoje.</p>'}</div></div>`; }).join('');
   return `<div class="ag-rola ag-lista" id="ag-rola">${linhas || '<p class="vazio">Nada marcado nos próximos 60 dias.</p>'}</div>`;
 }
-const telaAgenda = () => `<div class="agenda">${naAula() ? deQuemAula() : ''}<div class="ag-topo"><button class="ag-mes-nome" data-acao="ver-mes" aria-expanded="${v.mesAberto}">${maiuscula(fmt(v.dia, { month: 'long' }))}<small>${v.dia.slice(0, 4)}</small>${ic('depois')}</button><button class="ag-hoje" data-acao="ag-hoje" aria-label="Ir para hoje">${data(hoje()).getDate()}</button>${escolheVisao()}${naAula() ? '' : `<button class="ico" data-acao="camadas" aria-label="Escolher o que aparece">${ic('menu')}</button>`}</div>${naAula() && foraDoSemestre() || (juntas() ? '<p class="dica ag-dica">Em verde, as duas estão livres (das 7h às 23h).</p>' : naAula() && !aulasDe(deQuem()).length ? `<p class="dica ag-dica">Toque num horário para colocar a primeira aula de ${NOMES[deQuem()]}.</p>` : naAula() && semestre(deQuem()) ? LEGENDA : '')}
+const telaAgenda = () => `<div class="agenda">${naAula() ? deQuemAula() : ''}<div class="ag-topo"><button class="ag-mes-nome" data-acao="ver-mes" aria-expanded="${v.mesAberto}">${maiuscula(fmt(v.dia, { month: 'long' }))}${v.dia.slice(0, 4) === hoje().slice(0, 4) ? '' : `<small>${v.dia.slice(0, 4)}</small>`}${ic('depois')}</button><span class="ag-passo"><button class="ico" data-acao="ag-passo" data-n="-1" aria-label="Voltar">${ic('antes')}</button><button class="ag-hoje" data-acao="ag-hoje" aria-label="Ir para hoje">${data(hoje()).getDate()}</button><button class="ico" data-acao="ag-passo" data-n="1" aria-label="Avançar">${ic('depois')}</button></span>${escolheVisao()}</div>${naAula() ? '' : quemAgenda()}${naAula() && foraDoSemestre() || (juntas() ? quemAgenda() : naAula() && !aulasDe(deQuem()).length ? `<p class="dica ag-dica">Toque num horário para colocar a primeira aula de ${NOMES[deQuem()]}.</p>` : naAula() && semestre(deQuem()) ? LEGENDA : '')}
   ${v.mesAberto && visaoAgora() !== 'mes' ? `<div class="ag-pequeno"><div class="nav"><button data-acao="ag-mes" data-n="-1" aria-label="Mês anterior">${ic('antes')}</button><b>${mesAno(v.dia)}</b><button data-acao="ag-mes" data-n="1" aria-label="Próximo mês">${ic('depois')}</button></div>${gradeMes(v.dia)}</div>` : ''}
   ${visaoAgora() === 'mes' ? gradeMes(v.dia, true) : visaoAgora() === 'lista' ? programacao() : gradeHoras()}<button class="mais flutua" data-acao="${naAula() && !juntas() ? 'nova-aula' : 'ag-novo'}" aria-label="Adicionar">${ic('mais')}</button></div>`;
 TELAS.agenda = telaAgenda;
@@ -116,7 +121,7 @@ desenhar = function () {
   const y = $('#ag-rola')?.scrollTop, antes = rolagemDe; desenharSemAgenda();
   const r = $('#ag-rola'); document.body.classList.toggle('na-agenda', !!$('.agenda')); if (!r) { rolagemDe = ''; return; }
   const lista = visaoAgora() === 'lista'; rolagemDe = v.aba + (lista ? 'lista' + v.dia : 'horas');
-  if (y !== undefined && antes === rolagemDe) r.scrollTop = y; else if (!lista) r.scrollTop = naAula() ? 0 : Math.max(0, (v.dia === hoje() ? agoraMin() / 60 - 1.5 : 7) * HORA);
+  if (y !== undefined && antes === rolagemDe) r.scrollTop = y; else if (!lista) r.scrollTop = naAula() && !juntas() ? 0 : Math.max(0, alturaDe(v.dia === hoje() ? agoraMin() - 90 : 420));
 };
 setInterval(() => { const a = $('.agora'); if (a) a.style.top = alturaDe(agoraMin()) + 'px'; }, 30000);
 function andarAgenda(n) {
@@ -139,6 +144,8 @@ Object.assign(ACOES, {
   'conta-ver': b => { const i = itens[b.dataset.id]; v.mes = b.dataset.dia.slice(0, 7); v.finDe = i.dados.quem; v.fin = 'contas'; irPara('financas'); },
   'ag-dia': b => { v.dia = b.dataset.dia; mudarVisao('dia'); desenhar(); }, 'ag-hoje': () => { const n = Math.sign(difDias(v.dia, hoje())); v.dia = hoje(); rolagemDe = ''; desenhar(); if (n) deslizar(n); },
   'ir-semestre': b => { v.dia = b.dataset.dia; rolagemDe = ''; desenhar(); deslizar(1); },
+  'ag-passo': b => andarAgenda(+b.dataset.n),
+  camada: b => { const k = b.dataset.k, x = $('#quem-ag').scrollLeft; v.camadas[k] = !v.camadas[k]; gravar('camadas', v.camadas); desenhar(); $('#quem-ag').scrollLeft = x; $(`#quem-ag [data-k=${k}]`).focus(); },
   'ag-mes': b => { v.dia = somaMeses(v.dia, +b.dataset.n); desenhar(); },
   camadas: () => abrir('O que aparece na agenda', Object.entries(CAMADAS).map(([k, n]) => `<label class="opcao"><input type="checkbox" name="camada" value="${k}" ${v.camadas[k] ? 'checked' : ''}><span>${n}</span></label>`).join('') + '<p class="dica">Vale só neste celular.</p>'),
 });

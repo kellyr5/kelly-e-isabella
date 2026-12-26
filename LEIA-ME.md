@@ -84,3 +84,6 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 
 - Semestre: `folgas` guarda os dias sem aula (feriado da cidade, eventos). Aula registrada muda de cor: verde fui, vermelho faltei, amarelo sem marcar, cinza não teve.
 - Horário de aulas: mostra só da primeira à última aula e esconde o fim de semana quando não há aula nele.
+
+- Cores: azul Kelly, vermelho Isabella, roxo casal, verde livre em comum. Presença só muda a cor na aba de cada uma; falta é laranja.
+- Na agenda, quando as duas têm horário no dia, Kelly fica à esquerda e Isabella à direita.

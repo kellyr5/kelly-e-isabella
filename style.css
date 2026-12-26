@@ -234,9 +234,11 @@ dialog::backdrop{animation:veu .2s}@keyframes veu{from{opacity:0}}
 .ponto{width:12px;height:12px;border-radius:50%;flex:none}
 .presenca{display:flex;gap:6px;margin-top:10px}.presenca button{flex:1;min-height:46px;border-radius:23px;background:var(--fundo);text-align:center;font-size:14.5px}
 .presenca button:disabled{opacity:.45}.presenca .sim[aria-pressed=true]{background:var(--verde);color:#fff}.presenca .nao[aria-pressed=true]{background:#b3261e;color:#fff}.presenca .sem[aria-pressed=true]{background:#6c6873;color:#fff}
-.freq{display:block;width:100%;padding:12px 0;border-top:1px solid var(--linha)}.freq-topo{display:flex;align-items:center;gap:10px}.freq-topo b{flex:1;min-width:0;overflow-wrap:anywhere}.freq-topo strong{font-size:19px;font-variant-numeric:tabular-nums}
+.freq{display:block;width:100%;padding:12px 0;border-top:1px solid var(--linha)}.freq-topo{display:flex;align-items:center;gap:10px}.freq-topo b{flex:1;min-width:0;overflow-wrap:anywhere}
 .barra-freq{display:block;position:relative;height:8px;border-radius:4px;background:var(--linha);margin:8px 0 6px}.barra-freq i{display:block;height:100%;border-radius:4px;background:var(--verde)}.barra-freq::after{content:"";position:absolute;left:75%;top:-3px;width:2px;height:14px;background:var(--texto)}
-.freq small{color:var(--suave);font-size:13.5px}.freq.ruim strong,.freq.ruim small{color:#b3261e}.freq.ruim .barra-freq i{background:#b3261e}.freq.alerta strong,.freq.alerta small{color:#8a5300}.freq.alerta .barra-freq i{background:#c77700}
+.resumo{display:block}.resumo small{color:var(--suave);font-size:13.5px}.resumo.ruim .recado{color:#b3261e;font-weight:600}.resumo.alerta .recado{color:#8a5300;font-weight:600}
+.freq-pct{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;font-size:14.5px}.freq-pct strong{font-size:22px;font-variant-numeric:tabular-nums}.freq-pct small{display:block}.freq-pct .foi strong{color:#22653a}.freq-pct .faltou{text-align:right}.freq-pct .faltou strong{color:#b3261e}
+.barra-freq.tem{background:#d9564c}.barra-freq.tem i{border-radius:4px 0 0 4px;border-right:2px solid #fff}.materia-pct{margin:16px 0}#materia>.resumo{padding-bottom:14px;border-bottom:1px solid var(--linha)}
 .semana{display:grid;grid-template-columns:26px repeat(var(--dias),minmax(0,1fr));gap:4px 3px;margin:6px 0}.semana>b{text-align:center;font-size:13px;color:var(--suave);padding-bottom:6px}
 .regua{position:relative}.regua small{position:absolute;transform:translateY(-50%);font-size:11px;color:var(--suave)}
 .coluna{position:relative;background:var(--fundo);border-radius:8px}

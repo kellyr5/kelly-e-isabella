@@ -58,17 +58,23 @@ function cartaoDia(q) {
       ${!temAula(s, d) ? '<p class="vazio">Fora do semestre.</p>' : l.length ? l.map(i => linhaAula(i, d, s, q)).join('') : '<p class="vazio">Nenhuma aula neste dia.</p>'}${d === hoje() ? '' : '<button class="link" data-acao="aula-hoje">Voltar para hoje</button>'}`;
   return `<section class="cartao">${cab('check', 'Presença')}${corpo}</section>`;
 }
+// Presença e falta em porcentagem das aulas que já aconteceram; as duas sempre somam 100%
+const porcento = x => x === null ? '–' : `${String(x).replace('.', ',')}%`;
+function resumoFreq(q, n, titulo) {
+  const r = frequencia(q, n), [tipo, texto] = recadoFreq(r), falta = r.pct === null ? null : Math.round((100 - r.pct) * 10) / 10;
+  return `<span class="resumo ${tipo}">${titulo ? `<span class="freq-topo"><i class="ponto ${cor(q, n)}"></i><b>${esc(n)}</b></span>` : ''}
+    <span class="freq-pct"><span class="foi"><strong>${porcento(r.pct)}</strong> presença<small>${aulas(r.foi)}</small></span><span class="faltou"><strong>${porcento(falta)}</strong> falta<small>${aulas(r.faltas)}</small></span></span>
+    <span class="barra-freq ${r.dadas ? 'tem' : ''}"><i style="width:${r.pct ?? 0}%"></i></span><small class="recado">${texto}</small></span>`;
+}
 function cartaoFreq(q) {
   const s = semestre(q), m = materias(q); if (!s || !m.length) return '';
-  return `<section class="cartao">${cab('aulas', 'Frequência')}<p class="dica">Mínimo de ${MINIMO}% em cada matéria. Toque para ver e corrigir os dias.</p>${m.map(n => {
-    const r = frequencia(q, n), [tipo, texto] = recadoFreq(r), pct = r.pct === null ? '–' : `${String(r.pct).replace('.', ',')}%`;
-    return `<button class="freq ${tipo}" data-acao="materia" data-nome="${esc(n)}"><span class="freq-topo"><i class="ponto ${cor(q, n)}"></i><b>${esc(n)}</b><strong>${pct}</strong></span><span class="barra-freq"><i style="width:${r.pct ?? 0}%"></i></span><small>${r.dadas ? `${r.foi} de ${aulas(r.dadas)} · ${r.faltas} falta${r.faltas === 1 ? '' : 's'}. ` : ''}${texto}</small></button>`; }).join('')}
+  return `<section class="cartao">${cab('aulas', 'Por matéria')}<p class="dica">Mínimo de ${MINIMO}% em cada matéria. Toque para ver e corrigir os dias.</p>${m.map(n => `<button class="freq" data-acao="materia" data-nome="${esc(n)}" data-q="${q}">${resumoFreq(q, n, true)}</button>`).join('')}
     <button class="link" data-acao="semestre">Semestre: ${fmt(s.inicio, { day: '2-digit', month: '2-digit' })}${s.fim ? ' a ' + fmt(s.fim, { day: '2-digit', month: '2-digit', year: 'numeric' }) : ' (sem fim definido)'} · mudar</button></section>`;
 }
-function verMateria(nome) {
-  const q = deQuem(), s = semestre(q), topo = folha.open ? $('.folha')?.parentElement.scrollTop : 0;
+function verMateria(nome, q = deQuem()) {
+  const s = semestre(q), topo = folha.open ? $('.folha')?.parentElement.scrollTop : 0;
   const l = aulasDe(q).filter(i => i.dados.nome === nome).flatMap(i => diasDaAula(i, s, s.fim && s.fim < hoje() ? s.fim : hoje()).map(d => ({ i, d }))).sort((a, b) => b.d.localeCompare(a.d) || b.i.dados.ini.localeCompare(a.i.dados.ini));
-  abrir(esc(nome), `<div id="materia" data-nome="${esc(nome)}">${l.map(({ i, d }) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><span class="corpo"><b>${maiuscula(semana(d))}, ${fmt(d, { day: '2-digit', month: '2-digit' })}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${i.dados.ini} às ${i.dados.fim} · ${NOME_ESTADO[e]}</small></span></div>${botoesPresenca(i, d, e)}</div>`; }).join('') || '<p class="vazio">Nenhuma aula até hoje.</p>'}</div>`);
+  abrir(esc(nome), `<div id="materia" data-nome="${esc(nome)}" data-q="${q}">${resumoFreq(q, nome)}${l.map(({ i, d }) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><span class="corpo"><b>${maiuscula(semana(d))}, ${fmt(d, { day: '2-digit', month: '2-digit' })}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${i.dados.ini} às ${i.dados.fim} · ${NOME_ESTADO[e]}</small></span></div>${botoesPresenca(i, d, e)}</div>`; }).join('') || '<p class="vazio">Nenhuma aula até hoje.</p>'}</div>`);
   folha.scrollTop = topo;
 }
 
@@ -123,19 +129,19 @@ function telaJuntas() {
 const deQuemAula = () => `<div class="seg-abas" role="group" aria-label="Ver horário">${[['kelly', 'Kelly'], ['isabella', 'Isabella'], ['juntas', 'Juntas']].map(([k, n]) => `<button data-acao="aulas-ver" data-q="${k}" aria-pressed="${deQuem() === k}">${n}</button>`).join('')}</div>`;
 TELAS.aulas = () => {
   if (v.aulaVisao !== 'lista') return telaAgenda();
-  const q = deQuem(), abas = `${deQuemAula()}<div class="ag-topo"><b class="ag-mes-nome">${q === 'juntas' ? 'Tempo livre na semana' : 'Presença e horário'}</b>${escolheVisao()}</div>`;
+  const q = deQuem(), abas = `${deQuemAula()}<div class="ag-topo"><b class="ag-mes-nome">${q === 'juntas' ? 'Tempo livre na semana' : 'Presença e faltas'}</b>${escolheVisao()}</div>`;
   if (q === 'juntas') return abas + telaJuntas();
-  return abas + (aulasDe(q).length ? cartaoDia(q) + cartaoFreq(q) : '') + cartaoSemana(q);
+  return abas + (aulasDe(q).length ? cartaoFreq(q) + cartaoDia(q) : '') + cartaoSemana(q);
 };
 Object.assign(ACOES, {
   'aulas-ver': b => { v.aulasDe = b.dataset.q; desenhar(); scrollTo(0, 0); }, 'nova-aula': () => formAula(), aula: b => formAula(b.dataset.id), semestre: () => formSemestre(), 'folga-ver': b => { v.aulasDe = b.dataset.id; formSemestre(); },
-  'folga-mais': () => trocaFolgas((l, f) => { if (!f.folgaD.value) { f.folgaD.focus(); return l; } const r = juntaFolga(l, f.folgaD.value, f.folgaN.value); f.folgaD.value = f.folgaN.value = ''; return r; }), 'folga-tira': b => trocaFolgas(l => l.filter(x => x.d !== b.dataset.dia)), materia: b => verMateria(b.dataset.nome),
+  'folga-mais': () => trocaFolgas((l, f) => { if (!f.folgaD.value) { f.folgaD.focus(); return l; } const r = juntaFolga(l, f.folgaD.value, f.folgaN.value); f.folgaD.value = f.folgaN.value = ''; return r; }), 'folga-tira': b => trocaFolgas(l => l.filter(x => x.d !== b.dataset.dia)), materia: b => verMateria(b.dataset.nome, b.dataset.q),
   'aula-dia': b => { v.diaAula = somaDias(v.diaAula, +b.dataset.n); desenhar(); }, 'aula-hoje': () => { v.diaAula = hoje(); desenhar(); },
   'dia-juntas': b => { v.diaJuntas = +b.dataset.n; desenhar(); if (b.classList.contains('linha')) scrollTo(0, 0); },
   'aula-marca': b => {
     const { id, dia, s } = b.dataset, k = chavePresenca(id, dia), m = itens[k];
     if (m && !m.apagado && m.dados.s === s) apagar(k); else salvar('presenca', { aula: id, data: dia, s }, k);   // tocar de novo desmarca
-    const aberta = $('#materia', folha); if (aberta) verMateria(aberta.dataset.nome);
+    const aberta = $('#materia', folha); if (aberta) verMateria(aberta.dataset.nome, aberta.dataset.q);
   },
   'aula-apagar': b => {
     if (!confirm('Apagar esta aula do horário? As presenças marcadas nela também somem.')) return;

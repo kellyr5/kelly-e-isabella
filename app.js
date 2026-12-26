@@ -85,7 +85,7 @@ async function nuvem(caminho, opcoes = {}) {
   if (Date.now() > sessao.vence) {
     renovando ??= autenticar('refresh_token', { refresh_token: sessao.renovar }).finally(() => { renovando = null; });
     try { await renovando; } catch (e) {
-      if (e.status >= 400 && e.status < 500 && e.status !== 429) { sessao = null; localStorage.removeItem('sessao'); $('#folha').close(); desenhar(); }
+      if (e.status >= 400 && e.status < 500 && e.status !== 429) { sessao = null; localStorage.removeItem('sessao'); $('#folha').close(); $('#barra').close(); desenhar(); }
       throw e;
     }
   }
@@ -216,6 +216,7 @@ function limparCompras() { // só com os dados em dia: a categoria pode ter muda
 /* ---------- telas ---------- */
 const v = { aba: 'inicio', dia: hoje(), mesAberto: false, filtro: 'todos', busca: '', mes: hoje().slice(0, 7) };
 const ABAS = { inicio: 'Início', agenda: 'Agenda', documentos: 'Documentos', mercado: 'Mercado', financas: 'Finanças' };
+const ORDEM = ['inicio', 'chat', 'agenda', 'aulas', 'mercado', 'financas', 'documentos', 'mapa'], NOME_ABA = k => ABAS[k] || 'Chat';   // barra lateral
 const cab = (n, titulo, acao, rotulo) => `<div class="cab"><span class="ic">${ic(n)}</span><h2>${titulo}</h2>${acao ? `<button class="mais" data-acao="${acao}" aria-label="${rotulo}">${ic('mais')}</button>` : ''}</div>`;
 const linhaEvento = o => `<button class="linha" data-acao="evento" data-id="${esc(o.id)}" data-dia="${o.d}"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span>
   <span class="corpo">${esc(o.e.titulo)}<small>${semana(o.d)} · ${o.f > o.d ? `até ${fmt(o.f, { day: 'numeric', month: 'short' }).replace('.', '')}` : o.e.hora ? esc(o.e.hora) : 'Dia inteiro'}</small></span>${tag(o.e.quem)}</button>`;
@@ -280,6 +281,9 @@ function listaDocs() {
   return l.map(i => `<div class="linha"><button class="marca" data-acao="ver-doc" data-id="${esc(i.id)}"><span class="ico">${ic('arquivo')}</span><span class="corpo">${esc(i.dados.nome)}<small>${NOMES[i.dados.quem] || 'Casal'} · ${i.dados.mime === 'application/pdf' ? 'PDF' : 'Foto'}</small></span></button><button class="ico" data-acao="doc" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`).join('')
     || `<p class="vazio">${lista('documento').length ? 'Nenhum documento encontrado.' : 'Guarde aqui CNH, passaporte, comprovantes…'}</p>`;
 }
+function pintarAbas() {
+  $('#abas').innerHTML = ORDEM.filter(k => k in TELAS).map(k => `<button data-aba="${k}" title="${NOME_ABA(k)}" ${v.aba === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${NOME_ABA(k)}</span></button>`).join('') + `<button data-acao="ajustes" title="Ajustes">${ic('menu')}<span>Ajustes</span></button>`;
+}
 let desenhar = function () {   // o extras.js acrescenta o mapa
   const tela = $('#tela'), entrar = NUVEM && !sessao, inicial = entrar || !eu;
   document.body.classList.toggle('sem-abas', inicial);
@@ -291,7 +295,7 @@ let desenhar = function () {   // o extras.js acrescenta o mapa
   for (const [id, valor] of Object.entries(digitado)) { const e = document.getElementById(id); if (e) e.value = valor; }
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
   if (rolagem && $('#desliza')) $('#desliza').scrollLeft = rolagem;
-  $('#abas').innerHTML = Object.entries(ABAS).map(([k, n]) => `<button data-aba="${k}" ${v.aba === k ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
+  pintarAbas();
 };
 // Gesto de voltar do celular: o chat e a chamada aberta têm, cada um, uma entrada no histórico.
 // acertar() deixa o histórico igual ao que está na tela; o voltar do navegador só termina depois, no popstate.

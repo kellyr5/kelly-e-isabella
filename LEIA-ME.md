@@ -65,3 +65,8 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Conferência do banco: rode o `nuvem/8-seguranca.sql` (esperado: 2 contas liberadas e o resto 0).
 - Celular perdido: Ajustes > "Perdi um celular: sair de todos os aparelhos", e troque a senha.
 - Trocou de projeto no Supabase? Atualize também o endereço na linha Content-Security-Policy do `index.html`.
+
+## Aulas
+
+- Cada bloco do horário vale o número de aulas dele (2 na maioria). Passou sem marcar, conta como falta.
+- Feriados nacionais, recesso e "Não teve" ficam fora da conta. Mínimo: 75% por matéria.

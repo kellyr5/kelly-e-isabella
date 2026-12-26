@@ -92,3 +92,4 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Avisos de presença e tarefas: `nuvem/9-avisos-do-dia.sql`. A escolha de cada uma fica no item `avisos-kelly` ou `avisos-isabella`.
 - Conta e entrada de todo mês: o valor de cada mês sai de `valorMes()`. `apartir` guarda os reajustes, `so` os meses diferentes. Conta encerrada fica com `fixa: true` e `parcelas` = quantos meses durou. A divisão antiga fica em `divisao.antes`.
 - Cartão de crédito: é um `boleto` com `cartao: { fecha, vence, limite }`, por isso usa os mesmos lembretes. As compras são `gasto` com `cartao`, `fatura` (mês da primeira) e `vezes` ou `mensal`. O valor da fatura sai de `comprasDaFatura()`.
+- Restaurar a cópia: `abrirCopia()` em `extras.js` lê o .zip, compara com o que há no app e só traz de volta o que for escolhido.

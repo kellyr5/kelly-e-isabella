@@ -179,9 +179,18 @@ async function lerArquivo(id) { // do aparelho ou, se preciso, da nuvem
   if (!NUVEM) throw new Error('arquivo ausente');
   return (await nuvem(`/storage/v1/object/authenticated/documentos/${id}`)).blob();
 }
+function nomesDocs(docs) { // o mesmo nome ao baixar e ao restaurar
+  const usados = new Set(), nomes = new Map();
+  for (const i of docs) {
+    const base = `documentos/${NOMES[i.dados.quem] || 'Casal'} - ${String(i.dados.nome).replace(/[\\/:*?"<>|\x00-\x1f]/g, '-')}`, ext = i.dados.mime === 'application/pdf' ? 'pdf' : (String(i.dados.mime).split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    let nome = `${base}.${ext}`; for (let n = 2; usados.has(nome.toLowerCase()); n++) nome = `${base} (${n}).${ext}`;
+    usados.add(nome.toLowerCase()); nomes.set(i.id, nome);
+  }
+  return nomes;
+}
 async function copiaDeTudo(progresso) {
   await sincronizar();
-  const txt = s => new TextEncoder().encode(s), dia = s => fmt(s, { day: '2-digit', month: '2-digit', year: 'numeric' }), arquivos = [], faltou = [], usados = new Set();
+  const txt = s => new TextEncoder().encode(s), dia = s => fmt(s, { day: '2-digit', month: '2-digit', year: 'numeric' }), arquivos = [], faltou = [];
   const por = (t, fn, ordem) => lista(t).sort((a, b) => String(a.dados[ordem]).localeCompare(String(b.dados[ordem]))).map(i => '- ' + fn(i.dados)).join('\r\n') || '(vazio)';
   arquivos.push(['resumo.txt', txt(['\uFEFFKelly e Isabella: cópia de ' + new Date().toLocaleString('pt-BR'),
     'AGENDA\r\n' + por('evento', e => `${dia(e.data)}${e.hora ? ' ' + e.hora : ''}${e.ate ? ' até ' + dia(e.ate) : ''}  ${e.titulo} (${NOMES[e.quem]})${e.repete ? ', repete ' + e.repete : ''}${e.obs ? ' | ' + e.obs : ''}`, 'data'),
@@ -203,18 +212,69 @@ async function copiaDeTudo(progresso) {
     }
     if (fora) faltou.push(`${fora} arquivo(s) da conversa`);
   } catch (e) { console.warn(e); faltou.push('conversa do chat'); } }
-  const docs = lista('documento');
+  const docs = lista('documento'), nomes = nomesDocs(docs);
   for (const [k, i] of docs.entries()) {
     progresso(`Documento ${k + 1} de ${docs.length}…`);
     try {
-      const b = await lerArquivo(i.id), base = `documentos/${NOMES[i.dados.quem] || 'Casal'} - ${i.dados.nome.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-')}`, ext = i.dados.mime === 'application/pdf' ? 'pdf' : (i.dados.mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-      let nome = `${base}.${ext}`; for (let n = 2; usados.has(nome.toLowerCase()); n++) nome = `${base} (${n}).${ext}`;
-      usados.add(nome.toLowerCase()); arquivos.push([nome, new Uint8Array(await b.arrayBuffer())]);
+      const b = await lerArquivo(i.id); arquivos.push([nomes.get(i.id), new Uint8Array(await b.arrayBuffer())]);
     } catch (e) { console.warn(e); faltou.push(i.dados.nome); }
   }
   return { zip: new File([fazerZip(arquivos)], `Kelly e Isabella ${hoje()}.zip`, { type: 'application/zip' }), faltou };
 }
 let copiaPronta = null;
+
+/* ---------- restaurar a cópia ---------- */
+const GRUPOS = { 'Compromissos e tarefas': ['evento', 'tarefa'], 'Aulas e presença': ['aula', 'semestre', 'presenca'], 'Finanças': ['boleto', 'gasto', 'entrada', 'meta', 'aporte', 'acerto', 'divisao', 'orcamento', 'investimento'],
+  Documentos: ['documento'], Mercado: ['compra', 'categoria'], 'Lugares, foto e preferências': ['lugar', 'capa', 'avisos', 'album', 'telefone'] };
+async function lerZip(f) { // nome -> função que lê só aquele pedaço
+  const ver = async (a, b) => new DataView(await f.slice(a, b).arrayBuffer()), rabo = Math.max(0, f.size - 65557), r = await ver(rabo, f.size); let p = r.byteLength - 22;
+  while (p >= 0 && r.getUint32(p, true) !== 0x06054b50) p--; if (p < 0) throw 'Este arquivo não é uma cópia do app.';
+  const n = r.getUint16(p + 10, true), ini = r.getUint32(p + 16, true), d = await ver(ini, ini + r.getUint32(p + 12, true)), saida = new Map();
+  for (let o = 0, k = 0; k < n && d.getUint32(o, true) === 0x02014b50; k++) {
+    const jeito = d.getUint16(o + 10, true), tam = d.getUint32(o + 20, true), tn = d.getUint16(o + 28, true), pos = d.getUint32(o + 42, true), nome = new TextDecoder().decode(new Uint8Array(d.buffer, o + 46, tn));
+    saida.set(nome, async () => { const c = await ver(pos, pos + 30), i = pos + 30 + c.getUint16(26, true) + c.getUint16(28, true), b = f.slice(i, i + tam); return jeito === 8 ? new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob() : b; });
+    o += 46 + tn + d.getUint16(o + 30, true) + d.getUint16(o + 32, true);
+  }
+  return saida;
+}
+const ordenado = x => Array.isArray(x) ? x.map(ordenado) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, ordenado(x[k])])) : x;   // o banco troca a ordem dos campos
+const mesmos = (a, b) => JSON.stringify(ordenado(a)) === JSON.stringify(ordenado(b));
+let restauro = null;
+async function abrirCopia(f) {
+  abrir('Restaurar a cópia', '<p class="vazio">Lendo o arquivo…</p>');
+  try {
+    const zip = await lerZip(f).catch(e => { throw typeof e === 'string' ? e : 'Este arquivo não é uma cópia do app.'; }); if (!zip.has('dados.json')) throw 'Este arquivo não é uma cópia do app.';
+    await sincronizar(); if (NUVEM && estadoSync !== 'ok') throw 'Sem conexão. Para comparar com o que há hoje, preciso da internet.';
+    let l; try { l = JSON.parse(await (await zip.get('dados.json')()).text()); } catch { throw 'O arquivo está incompleto. Tente outra cópia.'; }
+    const tipos = Object.values(GRUPOS).flat(); if (!Array.isArray(l)) throw 'O arquivo está incompleto. Tente outra cópia.';
+    l = l.filter(i => i && /^[\w-]{1,120}$/.test(i.id) && tipos.includes(i.tipo) && i.dados && typeof i.dados === 'object');
+    const nomes = nomesDocs(l.filter(i => i.tipo === 'documento')); restauro = { zip, nomes, faltam: l.filter(i => !itens[i.id] || itens[i.id].apagado), mudaram: l.filter(i => itens[i.id] && !itens[i.id].apagado && itens[i.id].tipo === i.tipo && !mesmos(itens[i.id].dados, i.dados)) };
+    const { faltam, mudaram } = restauro, de = (x, t) => x.filter(i => t.includes(i.tipo)).length, linhas = Object.entries(GRUPOS).map(([n, t]) => [n, de(faltam, t), de(mudaram, t)]).filter(x => x[1] || x[2]);
+    if (!folha.open) return;
+    if (!linhas.length) return abrir('Restaurar a cópia', '<p class="vazio">Tudo o que está na cópia já está no app. Não há nada para restaurar.</p><button class="botao" data-acao="fechar">Fechar</button>');
+    abrir('Restaurar a cópia', `<form data-form="restaurar"><p class="dica">${/\d{4}-\d\d-\d\d/.test(f.name) ? `Cópia de ${fmt(f.name.match(/\d{4}-\d\d-\d\d/)[0], { day: 'numeric', month: 'long', year: 'numeric' })}. ` : ''}Escolha o que trazer de volta. Nada do que existe hoje é apagado.</p>
+      ${linhas.map(([n, a, b]) => `<label class="opcao"><input type="checkbox" name="g" value="${n}" ${a && n !== 'Mercado' ? 'checked' : ''}><span>${n}<small>${[a ? `${a} que não ${a > 1 ? 'estão' : 'está'} mais no app` : '', b ? `${b} diferente${b > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ')}</small></span></label>`).join('')}
+      ${mudaram.length ? '<p class="sub">O que mudou desde a cópia</p><label class="opcao"><input type="checkbox" name="trocar"><span>Voltar também ao que era na cópia<small>Troca a versão de hoje pela antiga nos itens diferentes.</small></span></label>' : ''}
+      <p class="dica fim">O que vocês apagaram de propósito também volta. As conversas do chat não entram: elas ficam na nuvem.</p><p class="erro" role="alert"></p><button class="botao">Restaurar</button></form>`);
+  } catch (e) { if (typeof e !== 'string') console.warn(e); if (folha.open) abrir('Restaurar a cópia', `<p class="erro">${typeof e === 'string' ? e : 'Não consegui ler o arquivo.'}</p><button class="botao leve" data-acao="restaurar">Escolher outro arquivo</button>`); }
+}
+ENVIOS.restaurar = async () => {
+  const form = $('form[data-form=restaurar]', folha), tipos = [...form.querySelectorAll('[name=g]:checked')].flatMap(x => GRUPOS[x.value]), { zip, nomes, faltam, mudaram } = restauro; let sem = 0;
+  const l = [...faltam, ...(form.trocar?.checked ? mudaram : [])].filter(i => tipos.includes(i.tipo)); if (!l.length) throw 'Escolha pelo menos uma parte com algo para trazer de volta.';
+  if (!confirm(`Restaurar ${l.length} ${l.length > 1 ? 'itens' : 'item'}? Também muda no outro celular.`)) throw '';
+  const prontos = [];
+  for (const i of l) {
+    if (i.tipo === 'documento' && faltam.includes(i)) { // o arquivo precisa ir junto
+      const pega = zip.get(nomes.get(i.id)); if (!pega) { sem++; continue; }
+      await arqGravar(i.id, { blob: new Blob([await (await pega()).arrayBuffer()], { type: i.dados.mime }), pendente: true });
+    }
+    prontos.push(i);
+  }
+  for (const { id, tipo, dados } of prontos) itens[id] = { id, tipo, dados, apagado: false, versao: novoId(), sujo: true };
+  restauro = null; gravar('itens', itens); desenhar(); sincronizar();
+  avisar(`${prontos.length} ${prontos.length === 1 ? 'item voltou' : 'itens voltaram'}.${sem ? ` ${sem} documento(s) não tinham o arquivo na cópia.` : ''}`);
+};
+ACOES.restaurar = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.zip,application/zip'; i.onchange = () => i.files[0] && abrirCopia(i.files[0]); i.click(); };
 
 /* ---------- ações ---------- */
 Object.assign(ACOES, {
@@ -272,7 +332,7 @@ Object.assign(ACOES, {
     const a = document.createElement('a'), u = URL.createObjectURL(copiaPronta); a.href = u; a.download = copiaPronta.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
   },
 });
-const painelCopia = () => '<p class="dica">Um arquivo com tudo, inclusive os documentos. Ele não tem senha: guarde em lugar seguro.</p><div><button class="botao leve" data-acao="copia">Baixar cópia de tudo</button></div>';
+const painelCopia = () => '<p class="dica">Um arquivo com tudo, inclusive os documentos. Ele não tem senha: guarde em lugar seguro.</p><div><button class="botao leve" data-acao="copia">Baixar cópia de tudo</button></div><p class="sub">Restaurar</p><p class="dica">Traz de volta o que foi apagado por engano, a partir de um arquivo baixado aqui.</p><button class="botao leve" data-acao="restaurar">Escolher o arquivo da cópia</button>';
 
 /* ---------- partida ---------- */
 const abaPedida = a => { if (a in TELAS && eu && !(NUVEM && !sessao)) irPara(a); };

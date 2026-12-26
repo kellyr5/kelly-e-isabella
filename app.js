@@ -331,15 +331,24 @@ const campo = (r, html) => `<label class="campo">${r}${html}</label>`;
 const campoQuem = q => `<div class="campo" role="radiogroup" aria-label="De quem">De quem<div class="seg">${Object.entries(NOMES).map(([k, n]) => `<label><input type="radio" name="quem" value="${k}" ${k === q ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`;
 const rodape = (id, extra = '') => `<p class="erro" role="alert"></p><button class="botao">Salvar</button>${id ? extra || `<button type="button" class="botao perigo" data-acao="apagar" data-id="${esc(id)}">Apagar</button>` : ''}`;
 
+// Quando avisar, em minutos antes. Com horário e sem horário têm opções diferentes; quem envia é o banco (nuvem/10)
+const AVISAR = { hora: [[10, '10 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [120, '2 horas antes'], [1440, '1 dia antes']], dia: [[0, 'No dia, às 8h'], [1440, '1 dia antes'], [10080, '1 semana antes']] };
+const avisosDe = (e, k) => e.lembrar && !!e.hora === (k === 'hora') ? e.lembrar : [k === 'hora' ? 60 : 0];
+const campoAvisos = e => Object.entries(AVISAR).map(([k, l]) => `<div class="campo" id="avisar-${k}" role="group" aria-label="Quando avisar" ${!!e.hora === (k === 'hora') ? '' : 'hidden'}>Quando avisar<div class="marcas">${l.map(([m, n]) => `<label><input type="checkbox" name="avisar-${k}" value="${m}" ${avisosDe(e, k).includes(m) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`).join('') + '<p class="dica" id="sem-aviso" hidden>Este compromisso não vai avisar.</p>';
+function ajustarEvento() {
+  const f = $('form[data-form=evento]', folha); if (!f) return; const k = f.hora.value ? 'hora' : 'dia';
+  $('#avisar-hora').hidden = k !== 'hora'; $('#avisar-dia').hidden = k !== 'dia'; $('#sem-aviso').hidden = !!f.querySelector(`[name=avisar-${k}]:checked`);
+}
 function formEvento(id, dia, hora) {
   const e = itens[id]?.dados || { data: dia || (v.aba === 'agenda' ? v.dia : hoje()), hora, fim: hora && hora < '23:00' ? relogio(minutos(hora) + 60) : '', quem: 'casal' }, rep = e.repete;
   abrir(id ? 'Editar compromisso' : 'Novo compromisso', `<form data-form="evento" data-id="${esc(id || '')}">
     ${campo('O quê', `<input name="titulo" required maxlength="120" value="${esc(e.titulo)}">`)}
     <div class="dupla">${campo(rep ? 'Começa em' : 'Dia', `<input name="data" type="date" required value="${esc(e.data)}">`)}${campo('Até o dia (opcional)', `<input name="ate" type="date" value="${esc(e.ate)}">`)}</div>
     <div class="dupla">${campo('Das (opcional)', `<input name="hora" type="time" value="${esc(e.hora)}">`)}${campo('Às', `<input name="fim" type="time" value="${esc(e.fim)}">`)}</div>
-    <div class="dupla">${campo('Repete', `<select name="repete">${[['', 'Não'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês'], ['anual', 'Todo ano']].map(([k, n]) => `<option value="${k}" ${k === (rep || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}</div>
+    <div class="dupla">${campo('Repete', `<select name="repete">${[['', 'Não'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês'], ['anual', 'Todo ano']].map(([k, n]) => `<option value="${k}" ${k === (rep || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}</div>${campoAvisos(e)}
     ${campoQuem(e.quem)}${campo('Observação', `<textarea name="obs" rows="2" maxlength="1000">${esc(e.obs)}</textarea>`)}
     ${rodape(id, rep ? `<button type="button" class="botao leve" data-acao="pular" data-id="${esc(id)}" data-dia="${esc(dia)}">Tirar só o dia ${fmt(dia, { day: '2-digit', month: '2-digit' })}</button><button type="button" class="botao perigo" data-acao="apagar" data-id="${esc(id)}">Apagar todas as repetições</button>` : '')}</form>`);
+  ajustarEvento();
 }
 function formBoleto(id) {
   const b = itens[id]?.dados || { quem: v.aba === 'financas' ? v.finDe : 'casal', vence: v.aba === 'financas' && v.mes !== hoje().slice(0, 7) ? v.mes + '-10' : hoje() };
@@ -488,6 +497,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.form?.dataset.form === 'boleto') ajustarConta();
+  if (e.target.form?.dataset.form === 'evento') ajustarEvento();
   if (e.target.id === 'busca') { v.busca = e.target.value; $('#docs').innerHTML = listaDocs(); } });
 document.addEventListener('change', e => {
   if (e.target.name === 'eu') { eu = e.target.value; gravar('eu', eu); desenhar(); }
@@ -498,7 +508,8 @@ const ENVIOS = {
   evento(f, id) {
     if (f.ate && f.ate < f.data) throw 'A data final é antes do começo.';
     if (f.fim && !(f.ate > f.data) && (!f.hora || f.fim <= f.hora)) throw 'O término precisa ser depois do começo.';
-    salvar('evento', { titulo: f.titulo.trim(), data: f.data, hora: f.hora, fim: f.ate > f.data ? '' : f.fim, ate: f.ate > f.data ? f.ate : '', repete: f.repete, quem: f.quem, obs: f.obs.trim(), excecoes: itens[id]?.dados.excecoes || [] }, id);
+    salvar('evento', { titulo: f.titulo.trim(), data: f.data, hora: f.hora, fim: f.ate > f.data ? '' : f.fim, ate: f.ate > f.data ? f.ate : '', repete: f.repete, quem: f.quem, obs: f.obs.trim(), excecoes: itens[id]?.dados.excecoes || [],
+      lembrar: [...folha.querySelectorAll(`[name=avisar-${f.hora ? 'hora' : 'dia'}]:checked`)].map(x => +x.value) }, id);
   },
   boleto(f, id) {
     const valor = centavos(f.valor); if (!(valor > 0)) throw 'Digite um valor válido, por exemplo 129,90.';

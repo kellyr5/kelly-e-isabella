@@ -139,7 +139,7 @@ const FIN = {
     const tudo = somaV(saidasDoMes(v.mes)), rt = renda('tudo', v.mes), gt = guardado('tudo', v.mes);
     return `${faixaDoMes(q, contas)}${aVencer(q, contas)}${casal ? cartaoAcerto() : ''}${portas(q)}
     <section class="cartao">${cab('mercado', 'Para onde foi')}${!casal && cats.length ? `<p class="dica">Inclui a parte de ${NOMES[q]} nas contas do casal.</p>` : ''}${cats.length ? barras(cats.map(([c, x]) => [CATS[c][0], x]), total) : '<p class="vazio">Nenhum gasto neste mês.</p>'}</section>
-    <section class="cartao">${cab('agenda', casal ? 'As duas somadas' : 'Últimos 6 meses')}${colunasMes(q)}${casal && (rt || tudo) ? `<p class="dica">Somando o que é de cada uma e o do casal: ${rt - tudo - gt < 0 ? 'faltaram' : 'sobraram'} ${reais(Math.abs(rt - tudo - gt))} em ${maiuscula(fmt(v.mes + '-01', { month: 'long' })).toLowerCase()}.</p>` : ''}</section>`;
+    <section class="cartao">${cab('agenda', casal ? 'As duas somadas' : 'Últimos 6 meses')}${colunasMes(q)}${casal && (rt || tudo) ? `<p class="dica">${!rt ? 'Coloque o que entra no mês para ver se sobra ou falta.' : `Somando o que é de cada uma e o do casal: ${rt - tudo - gt < 0 ? 'faltaram' : 'sobraram'} ${reais(Math.abs(rt - tudo - gt))} em ${maiuscula(fmt(v.mes + '-01', { month: 'long' })).toLowerCase()}.`}</p>` : ''}</section>`;
   },
   contas(q) {
     const l = boletosDoMes(v.mes).filter(x => x.b.quem === q && !x.b.cartao), g = lista('gasto').filter(i => !i.dados.cartao && i.dados.quem === q && i.dados.data.slice(0, 7) === v.mes).sort((a, b) => b.dados.data.localeCompare(a.dados.data)), e = entradasDoMes(v.mes).filter(x => x.quem === q), velhas = atrasadas().filter(x => temDe(q, x) && x.vence.slice(0, 7) !== v.mes);

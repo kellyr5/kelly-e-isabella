@@ -69,5 +69,3 @@ Object.assign(ACOES, {
   'desejo-feito': b => { const i = itens[b.dataset.id], f = i.dados.feito ? null : hoje(); mudar(i.id, { feito: f }); navigator.vibrate?.(12); if (f) avisar('Foi para "Já fizemos".'); },
   'desejo-marcar': b => marcarDesejo(itens[b.dataset.id].dados.nome), sortear: b => sortear(b.dataset.id),
 });
-// No Início, uma linha só
-const linhaJuntas = () => desde() ? `<button class="linha porta" data-aba="cantinho"><span class="corpo">Juntas há ${fraseTempo(tempoJuntas(desde()))}</span>${ic('depois')}</button>` : '';

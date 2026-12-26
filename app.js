@@ -194,14 +194,24 @@ function comemorativas(ini, fim) {
 const PAGADORES = [['kelly', 'Kelly'], ['isabella', 'Isabella'], ['casal', 'As duas']];
 const nomePagador = q => (PAGADORES.find(p => p[0] === q) || [])[1];
 const valorParcela = (total, n, k) => Math.floor(total / n) + (k === 1 ? total % n : 0); // os centavos que sobram vão na primeira
+// Conta ou entrada de todo mês: "valor" é o do começo; "apartir" guarda os reajustes e "so", os meses diferentes. Assim o passado não muda.
+const valorMes = (d, m) => d.so?.[m] ?? d.apartir?.[Object.keys(d.apartir).filter(x => x <= m).sort().at(-1)] ?? d.valor;
+function comValor(d, novo, vale, m) { // d = dados de antes
+  if (novo === valorMes(d, m) && vale !== 'todos') return { valor: d.valor, so: d.so || {}, apartir: d.apartir || {} };
+  if (vale === 'so') return { valor: d.valor, so: { ...d.so, [m]: novo }, apartir: d.apartir || {} };
+  if (vale === 'todos' || m <= (d.vence || d.data).slice(0, 7)) return { valor: novo, so: {}, apartir: {} };
+  const antes = o => Object.fromEntries(Object.entries(o || {}).filter(([x]) => x < m));
+  return { valor: d.valor, so: antes(d.so), apartir: { ...antes(d.apartir), [m]: novo } };
+}
+const campoVale = m => campo('Se mudar o valor, vale para', `<select name="vale"><option value="frente">${mesAno(m + '-01')} em diante</option><option value="so">Só ${mesAno(m + '-01')}</option><option value="todos">Todos os meses, até os passados</option></select>`);
+const mesesEntre = (a, b) => (b.slice(0, 4) - a.slice(0, 4)) * 12 + (b.slice(5, 7) - a.slice(5, 7));
+const todoMes = b => !!(b.mensal || b.fixa);   // fixa = conta mensal encerrada: vai até o mês "parcelas"
 function boletosDoMes(mes) { // mes = AAAA-MM
   return lista('boleto').flatMap(i => {
-    const b = i.dados, inicio = b.vence.slice(0, 7);
-    const [a1, m1] = inicio.split('-').map(Number), [a2, m2] = mes.split('-').map(Number);
-    const k = (a2 - a1) * 12 + m2 - m1, n = b.parcelas > 1 ? b.parcelas : 1;
-    if (k < 0 || (!b.mensal && k >= n)) return [];
+    const b = i.dados, k = mesesEntre(b.vence, mes), n = b.parcelas > 1 && !todoMes(b) ? b.parcelas : 1;
+    if (k < 0 || (!b.mensal && k >= (b.fixa ? b.parcelas : n))) return [];
     const pagou = b.pagos?.[mes];   // false, 'kelly', 'isabella', 'casal' ou true (registros antigos, sem o nome)
-    return [{ id: i.id, b, valor: n > 1 ? valorParcela(b.valor, n, k + 1) : b.valor, parcela: n > 1 ? `${k + 1} de ${n}` : '', vence: somaMeses(b.vence, k), pago: !!pagou, pagou }];
+    return [{ id: i.id, b, valor: n > 1 ? valorParcela(b.valor, n, k + 1) : todoMes(b) ? valorMes(b, mes) : b.valor, parcela: n > 1 ? `${k + 1} de ${n}` : '', vence: somaMeses(b.vence, k), pago: !!pagou, pagou }];
   }).sort((a, b) => a.vence.localeCompare(b.vence));
 }
 const volta = i => { const c = itens[i.dados.cat]; return !!c && !c.apagado && !!c.dados.volta; };   // categoria cujos itens voltam para a lista ao finalizar
@@ -329,21 +339,23 @@ function formEvento(id, dia, hora) {
 }
 function formBoleto(id) {
   const b = itens[id]?.dados || { quem: v.aba === 'financas' ? v.finDe : 'casal', vence: v.aba === 'financas' && v.mes !== hoje().slice(0, 7) ? v.mes + '-10' : hoje() };
-  const tipo = b.mensal ? 'mensal' : b.parcelas > 1 ? 'parcelada' : 'unica';
+  const repete = id && todoMes(b), agora = repete ? valorMes(b, v.mes) : b.valor;
+  const tipo = todoMes(b) ? 'mensal' : b.parcelas > 1 ? 'parcelada' : 'unica';
   abrir(id ? 'Editar conta' : 'Nova conta ou compra', `<form data-form="boleto" data-id="${esc(id || '')}">
     ${campo('Descrição', `<input name="nome" required maxlength="100" placeholder="Geladeira, aluguel, luz…" value="${esc(b.nome)}">`)}
     <div class="campo" role="radiogroup" aria-label="Como é o pagamento">Como é o pagamento<div class="seg">${[['unica', 'Uma vez'], ['parcelada', 'Parcelado'], ['mensal', 'Todo mês']].map(([k, n]) => `<label><input type="radio" name="tipo" value="${k}" ${k === tipo ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
-    <div class="dupla">${campo('<span id="rotulo-valor"></span>', `<input name="valor" required inputmode="decimal" placeholder="0,00" value="${b.valor != null ? (b.valor / 100).toFixed(2).replace('.', ',') : ''}">`)}<label class="campo" id="campo-parcelas">Parcelas<input name="parcelas" type="number" inputmode="numeric" min="2" max="120" value="${b.parcelas > 1 ? b.parcelas : 2}"></label></div>
-    <p class="dica" id="conta-parcela"></p>
+    <div class="dupla">${campo('<span id="rotulo-valor"></span>', `<input name="valor" required inputmode="decimal" placeholder="0,00" value="${agora != null ? (agora / 100).toFixed(2).replace('.', ',') : ''}">`)}<label class="campo" id="campo-parcelas">Parcelas<input name="parcelas" type="number" inputmode="numeric" min="2" max="120" value="${b.parcelas > 1 ? b.parcelas : 2}"></label></div>
+    <p class="dica" id="conta-parcela"></p>${repete ? `<div id="campo-vale">${campoVale(v.mes)}</div>` : ''}
     ${campo('<span id="rotulo-vence"></span>', `<input name="vence" type="date" required value="${esc(b.vence)}">`)}${campoQuem(b.quem)}${campoCat(b.cat)}
     ${campo('Quem paga', `<select name="pagador">${[['', 'Perguntar ao marcar como pago'], ...PAGADORES].map(([k, n]) => `<option value="${k}" ${k === (b.pagador || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
     ${campo('Código de barras ou Pix (opcional)', `<textarea name="codigo" rows="2" maxlength="600">${esc(b.codigo)}</textarea>`)}
-    ${b.codigo ? '<button type="button" class="botao leve" data-acao="copiar">Copiar código</button>' : ''}${rodape(id)}</form>`);
+    ${b.codigo ? '<button type="button" class="botao leve" data-acao="copiar">Copiar código</button>' : ''}${rodape(id, repete ? `<button type="button" class="botao leve" data-acao="${b.fixa ? 'reabrir' : 'encerrar'}" data-id="${esc(id)}">${b.fixa ? 'Voltar a repetir todo mês' : `Encerrar: ${mesAno(v.mes + '-01')} é o último`}</button><button type="button" class="botao perigo" data-acao="apagar" data-id="${esc(id)}">Apagar todos os meses</button>` : '')}</form>`);
   ajustarConta();
 }
 function ajustarConta() { // mostra só o que faz sentido para o tipo escolhido
   const f = $('form[data-form=boleto]', folha); if (!f) return;
   const tipo = f.tipo.value, total = centavos(f.valor.value), n = +f.parcelas.value, parc = tipo === 'parcelada';
+  if ($('#campo-vale')) $('#campo-vale').hidden = tipo !== 'mensal';
   $('#campo-parcelas').hidden = !parc; f.parcelas.disabled = !parc;
   $('#rotulo-valor').textContent = parc ? 'Valor total (R$)' : 'Valor (R$)';
   $('#rotulo-vence').textContent = tipo === 'unica' ? 'Vencimento' : 'Primeiro vencimento';
@@ -432,6 +444,11 @@ const ACOES = {
     else perguntarPagador(id, d.nome);
   },
   'pago-por': b => { const { id, mes, q } = b.dataset; mudar(id, { pagos: { ...itens[id].dados.pagos, [mes]: q } }); folha.close(); },
+  encerrar: b => {
+    const { id } = b.dataset, antes = itens[id].dados, n = mesesEntre(antes.vence, v.mes) + 1; if (n < 1) return;
+    mudar(id, { mensal: false, fixa: true, parcelas: n }); folha.close(); avisar('Conta encerrada. Os meses passados continuam.', { rotulo: 'Desfazer', fazer: () => salvar('boleto', antes, id) });
+  },
+  reabrir: b => { mudar(b.dataset.id, { mensal: true, fixa: false, parcelas: 1 }); folha.close(); },
   pular: b => { mudar(b.dataset.id, { excecoes: [...(itens[b.dataset.id].dados.excecoes || []), b.dataset.dia] }); folha.close(); },
   apagar: async b => {
     const id = b.dataset.id, i = itens[id]; if (!i) return;
@@ -476,14 +493,19 @@ const ENVIOS = {
   boleto(f, id) {
     const valor = centavos(f.valor); if (!(valor > 0)) throw 'Digite um valor válido, por exemplo 129,90.';
     const antigo = itens[id]?.dados; let pagos = antigo?.pagos || {};
-    const mensal = f.tipo === 'mensal', parcelas = f.tipo === 'parcelada' ? Math.round(+f.parcelas) : 1;
+    let mensal = f.tipo === 'mensal', parcelas = f.tipo === 'parcelada' ? Math.round(+f.parcelas) : 1, extra = {};
     if (f.tipo === 'parcelada' && !(parcelas >= 2 && parcelas <= 120)) throw 'O número de parcelas vai de 2 a 120.';
     if (valor < parcelas) throw 'O valor é pequeno demais para esse número de parcelas.';
-    if (antigo && !antigo.mensal && !mensal) { // mudou o primeiro mês: leva os "pagos" junto
+    if (mensal && antigo && todoMes(antigo)) {
+      const pago = Object.keys(pagos).filter(m => pagos[m]).sort()[0];
+      if (pago && pago < f.vence.slice(0, 7)) throw `Há meses pagos desde ${mesAno(pago + '-01').toLowerCase()}. Para mudar só o dia, mantenha o mês do primeiro vencimento.`;
+      extra = comValor(antigo, valor, f.vale, v.mes);
+      if (antigo.fixa) { mensal = false; parcelas = antigo.parcelas - mesesEntre(antigo.vence, f.vence); extra.fixa = true; if (parcelas < 1) throw 'O primeiro vencimento ficou depois do fim da conta.'; }
+    } else if (antigo && !antigo.mensal && !mensal) { // mudou o primeiro mês: leva os "pagos" junto
       const [a1, m1] = antigo.vence.split('-').map(Number), [a2, m2] = f.vence.split('-').map(Number), k = (a2 - a1) * 12 + m2 - m1;
       pagos = Object.fromEntries(Object.entries(pagos).map(([m, q]) => [somaMeses(m + '-01', k).slice(0, 7), q]));
     }
-    salvar('boleto', { nome: f.nome.trim(), valor, vence: f.vence, mensal, parcelas, pagador: f.pagador, quem: f.quem, cat: f.cat, codigo: f.codigo.trim(), pagos }, id);
+    salvar('boleto', { nome: f.nome.trim(), valor, vence: f.vence, mensal, parcelas, pagador: f.pagador, quem: f.quem, cat: f.cat, codigo: f.codigo.trim(), pagos, ...extra }, id);
   },
   async documento(f, id) {
     if (id) return mudar(id, { nome: f.nome.trim(), quem: f.quem });

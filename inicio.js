@@ -25,9 +25,9 @@ function linhaHoje(x) {
 }
 TELAS.inicio = () => {
   const h = hoje(), am = somaDias(h, 1), dois = agendaDe(h, am, TUDO), l = dois.get(h), meu = l.filter(x => x.quem === eu || x.quem === 'casal'), am1 = dois.get(am).filter(x => x.quem === eu || x.quem === 'casal'), hr = new Date().getHours();
-  const contas = [mesAgora(), mesMais(mesAgora(), 1)].flatMap(boletosDoMes).filter(x => !x.pago && x.vence <= somaDias(h, 5) && (x.b.quem === eu || x.b.quem === 'casal'));
+  const contas = [...atrasadas(), ...[mesAgora(), mesMais(mesAgora(), 1)].flatMap(boletosDoMes)].filter(x => !x.pago && x.vence <= somaDias(h, 5) && (x.b.quem === eu || x.b.quem === 'casal'));
   const foto = itens.capa?.dados?.foto, prox = ocorrencias(am, somaDias(h, 180)).slice(0, 3), festa = comemorativas(h, somaDias(h, 120))[0], emDias = difDias(h, festa.d);
-  const falta = compras().filter(i => !i.dados.comprado).sort((a, b) => a.dados.criado - b.dados.criado), grupos = porCategoria(falta), dev = acertoDoMes(mesAgora());
+  const falta = compras().filter(i => !i.dados.comprado).sort((a, b) => a.dados.criado - b.dados.criado), grupos = porCategoria(falta), dev = acertoDoMes(mesAgora()), devAntes = acertosAbertos(mesAgora());
   return `<button class="capa" data-acao="foto" aria-label="Trocar a foto de vocês">${foto ? `<img src="${esc(foto)}" alt="">` : '<span class="mono">K &amp; I<small>Toque para colocar uma foto de vocês</small></span>'}
       <span class="leg"><span>${maiuscula(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</span><b>${hr < 5 || hr >= 18 ? 'Boa noite' : hr < 12 ? 'Bom dia' : 'Boa tarde'}, ${NOMES[eu]}</b></span></button>${faixaDoDia(l)}
     <div class="atalhos">${[['novo-evento', 'agenda', 'Compro&shy;misso'], ['nova-tarefa', 'check', 'Tarefa'], ['novo-gasto', 'financas', 'Gasto'], ['ir-mercado', 'mercado', 'Mercado']].map(([a, i, n]) => `<button data-acao="${a}"><span>${ic(i)}</span>${n}</button>`).join('')}</div>
@@ -36,7 +36,7 @@ TELAS.inicio = () => {
       ${am1.length ? `<p class="amanha">Amanhã: ${esc(am1[0].titulo)}${am1[0].ini === undefined ? '' : ` às ${relogio(am1[0].ini)}`}${am1.length > 1 ? ` e mais ${am1.length - 1}` : ''}</p>` : ''}</section>
     <section class="cartao">${cabIr('Próximos dias', 'agenda', 'novo-evento', 'Novo compromisso')}${prox.map(linhaEvento).join('') || '<p class="vazio">Nenhum compromisso marcado.</p>'}<p class="amanha">Próxima data: ${festa.nome}, ${emDias === 0 ? 'hoje' : emDias === 1 ? 'amanhã' : `em ${emDias} dias`}</p></section>
     <section class="cartao">${cabIr('Mercado', 'mercado', 'ir-mercado', 'Adicionar item')}${falta.length ? `<p class="sub">${falta.length} para comprar</p>` + (categorias().length ? `<div class="desliza" id="desliza" tabindex="0" role="group" aria-label="Categorias do mercado">${grupos.map(([n, l]) => `<div><h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>${l.slice(0, 4).map(linhaCompra).join('')}${l.length > 4 ? `<p class="dica">e mais ${l.length - 4}</p>` : ''}</div>`).join('')}</div>` : falta.slice(0, 4).map(linhaCompra).join('')) : '<p class="vazio">Nada para comprar.</p>'}</section>
-    <section class="cartao">${cabIr(`Contas de ${fmt(h, { month: 'long' })}`, 'financas', 'novo-boleto', 'Nova conta ou compra', 'data-acao="ir-financas"')}${totais(boletosDoMes(mesAgora()))}${dev ? `<p class="amanha">${dev > 0 ? 'Isabella' : 'Kelly'} passa ${reais(Math.abs(dev))} para ${dev > 0 ? 'Kelly' : 'Isabella'} no acerto.</p>` : ''}</section>`;
+    <section class="cartao">${cabIr(`Contas de ${fmt(h, { month: 'long' })}`, 'financas', 'novo-boleto', 'Nova conta ou compra', 'data-acao="ir-financas"')}${totais(boletosDoMes(mesAgora()))}${dev ? `<p class="amanha">${dev > 0 ? 'Isabella' : 'Kelly'} passa ${reais(Math.abs(dev))} para ${dev > 0 ? 'Kelly' : 'Isabella'} no acerto.</p>` : ''}${devAntes.length ? `<p class="amanha">Há acerto pendente de ${devAntes.map(x => fmt(x.m + '-01', { month: 'long' })).join(', ')}.</p>` : ''}</section>`;
 };
 Object.assign(ACOES, {
   'ir-hoje': () => { v.dia = hoje(); v.visao = 'dia'; irPara('agenda'); },

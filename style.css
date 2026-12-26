@@ -385,3 +385,4 @@ button,input,select,label{touch-action:manipulation}dialog{overscroll-behavior:c
 #hoje .ponto{width:5px;height:36px;border-radius:3px}.linha.passou .corpo{color:var(--suave)}.linha.passou .risco{opacity:.45}#casa-mercado .linha>.ico{display:none}
 #casa-mercado .linha{padding:2px 0;min-height:52px}#casa-mercado .desliza .linha{padding-right:12px}#casa-mercado .sub{margin-bottom:0}.capa:has(.mono){aspect-ratio:8/5}.capa .mono{font-size:60px}
 #horario .linha>svg{width:18px;height:18px;color:var(--suave);flex:none}#horario .grupo{margin:18px 0 0}#horario>.botao.leve{margin-top:20px}
+.resumo .recado.carga{color:var(--suave)!important;font-weight:400!important}[data-se="0"] .dupla{align-items:end;margin-top:8px}[data-se="0"] .dupla>*{margin:0;min-height:52px;height:52px}

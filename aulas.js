@@ -9,6 +9,14 @@ const minutos = h => { const [a, b] = h.split(':').map(Number); return a * 60 + 
 const relogio = m => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
 const duracao = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? p2(m % 60) : ''}`;
 const aulasDe = (q, dia) => lista('aula').filter(i => i.dados.quem === q && (dia === undefined || i.dados.dia === dia)).sort((a, b) => a.dados.dia - b.dados.dia || a.dados.ini.localeCompare(b.dados.ini));
+// Repetição: cada = 1 (ou vazio) toda semana, 2 a 4 a cada N semanas contando de "desde", 0 só nas "datas" (dia fica -1)
+const REPETE = { 1: 'Toda semana', 2: 'A cada 2 semanas', 3: 'A cada 3 semanas', 4: 'A cada 4 semanas', 0: 'Só em algumas datas' };
+const temNoDia = (a, d) => a.cada === 0 ? a.datas.includes(d) : data(d).getDay() === a.dia && (!(a.cada > 1) || d >= a.desde && difDias(a.desde, d) % (7 * a.cada) === 0);
+const aulasNoDia = (q, d) => aulasDe(q).filter(i => temNoDia(i.dados, d)).sort((a, b) => a.dados.ini.localeCompare(b.dados.ini));
+const textoRepete = a => a.cada === 0 ? a.datas.map(d => fmt(d, { day: '2-digit', month: '2-digit' })).slice(0, 4).join(', ') + (a.datas.length > 4 ? ` e mais ${a.datas.length - 4}` : '') : a.cada > 1 ? REPETE[a.cada].toLowerCase() : '';
+// Carga horária: é da matéria, guardada em todas as aulas dela. Cada aula conta como 1 hora
+const cargaDe = (q, nome) => aulasDe(q).find(i => i.dados.nome === nome && i.dados.carga)?.dados.carga || 0;
+const porCarga = (q, nome, c) => aulasDe(q).filter(i => i.dados.nome === nome && (i.dados.carga || 0) !== c).forEach(i => mudar(i.id, { carga: c }));
 const semestre = q => { const i = itens['semestre-' + q]; return i && !i.apagado && i.dados.inicio ? i.dados : null; };
 const materias = q => [...new Set(aulasDe(q).map(i => i.dados.nome))].sort((a, b) => a.localeCompare(b));
 const cor = (q, nome) => 'cor' + materias(q).indexOf(nome) % 8;
@@ -25,8 +33,9 @@ function estadoAula(i, d, s) {
 }
 const temAula = (s, d) => !!s && d >= s.inicio && (!s.fim || d <= s.fim);
 function diasDaAula(i, s, ate) { // todas as datas dessa aula no semestre
+  if (i.dados.cada === 0) return i.dados.datas.filter(d => d >= s.inicio && d <= ate);
   const l = []; let d = somaDias(s.inicio, (i.dados.dia - data(s.inicio).getDay() + 7) % 7);
-  for (; d <= ate; d = somaDias(d, 7)) l.push(d);
+  for (; d <= ate; d = somaDias(d, 7)) if (temNoDia(i.dados, d)) l.push(d);
   return l;
 }
 function frequencia(q, nome) {
@@ -37,7 +46,8 @@ function frequencia(q, nome) {
     r.dadas += n; if (e === 'sim') r.foi += n; else r.faltas += n;
   }
   r.pct = r.dadas ? Math.floor(r.foi / r.dadas * 1000) / 10 : null;
-  if (s.fim) r.restam = Math.floor(r.total * (100 - MINIMO) / 100) - r.faltas;   // quantas faltas ainda cabem
+  const c = cargaDe(q, nome); if (c) { r.carga = c; r.total = c; r.limite = Math.floor(c * (100 - MINIMO) / 100); }
+  if (s.fim || c) r.restam = Math.floor(r.total * (100 - MINIMO) / 100) - r.faltas;   // quantas faltas ainda cabem
   return r;
 }
 const aulas = n => `${n} aula${n === 1 ? '' : 's'}`;
@@ -46,7 +56,7 @@ function recadoFreq(r) {
   if (r.pct === null) return ['', 'Nenhuma aula dada ainda.'];
   if (r.pct < MINIMO) return ['ruim', `Abaixo de ${MINIMO}% agora.${r.restam >= 0 ? ` Ainda dá para recuperar: pode faltar só mais ${aulas(r.restam)}.` : ''}`];
   if (r.restam === 0) return ['alerta', 'No limite: não pode mais faltar.'];
-  return [r.restam <= 2 || r.pct < MINIMO + 5 ? 'alerta' : 'bom', r.restam > 0 ? `Pode faltar mais ${aulas(r.restam)}.` : 'Coloque o fim do semestre para saber quantas faltas ainda cabem.'];
+  return [r.restam <= 2 || r.pct < MINIMO + 5 ? 'alerta' : 'bom', r.restam > 0 ? `Pode faltar mais ${aulas(r.restam)}.` : 'Coloque a carga horária da matéria para saber quantas faltas ainda cabem.'];
 }
 const NOME_ESTADO = { sim: 'Presença', nao: 'Falta', sem: 'Não teve aula', esquecida: 'Sem marcar: conta como falta', futura: 'Ainda vai acontecer' };
 const botoesPresenca = (i, d, e) => `<div class="presenca" role="group" aria-label="Presença em ${esc(i.dados.nome)}">${[['sim', 'Fui'], ['nao', 'Faltei'], ['sem', 'Não teve']].map(([k, n]) => `<button type="button" class="${k}" data-acao="aula-marca" data-id="${esc(i.id)}" data-dia="${d}" data-s="${k}" aria-pressed="${e === k}" ${e === 'futura' && k !== 'sem' && d > hoje() ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
@@ -57,7 +67,7 @@ function resumoFreq(q, n, titulo) {
   const r = frequencia(q, n), [tipo, texto] = recadoFreq(r), falta = r.pct === null ? null : Math.round((100 - r.pct) * 10) / 10;
   return `<span class="resumo ${tipo}">${titulo ? `<span class="freq-topo"><i class="ponto ${cor(q, n)}"></i><b>${esc(n)}</b></span>` : ''}
     <span class="freq-pct"><span class="foi"><strong>${porcento(r.pct)}</strong> presença<small>${aulas(r.foi)}</small></span><span class="faltou"><strong>${porcento(falta)}</strong> falta<small>${aulas(r.faltas)}</small></span></span>
-    <span class="barra-freq ${r.dadas ? 'tem' : ''}"><i style="width:${r.pct ?? 0}%"></i></span><small class="recado">${texto}</small></span>`;
+    <span class="barra-freq ${r.dadas ? 'tem' : ''}"><i style="width:${r.pct ?? 0}%"></i></span><small class="recado">${texto}</small>${r.carga ? `<small class="recado carga">Carga de ${r.carga} h: o limite é ${r.limite} ${r.limite === 1 ? 'falta' : 'faltas'}.</small>` : ''}</span>`;
 }
 function cartaoFreq(q) {
   const s = semestre(q), risco = n => { const f = frequencia(q, n); return ({ ruim: 0, alerta: 1000 }[recadoFreq(f)[0]] ?? 2000) + (f.restam ?? 999); }, m = materias(q).map(n => ({ n, r: risco(n) })).sort((a, b) => a.r - b.r).map(x => x.n);
@@ -70,7 +80,7 @@ function cartaoFreq(q) {
 function verMateria(nome, q = deQuem()) {
   const s = semestre(q), topo = folha.open ? $('.folha')?.parentElement.scrollTop : 0;
   const l = aulasDe(q).filter(i => i.dados.nome === nome).flatMap(i => diasDaAula(i, s, s.fim && s.fim < hoje() ? s.fim : hoje()).map(d => ({ i, d }))).sort((a, b) => b.d.localeCompare(a.d) || b.i.dados.ini.localeCompare(a.i.dados.ini));
-  abrir(esc(nome), `<div id="materia" data-nome="${esc(nome)}" data-q="${q}">${resumoFreq(q, nome)}${provasDe(q).filter(i => i.dados.materia === nome && !i.dados.feito && i.dados.data >= hoje()).map(i => linhaProva(i)).join('')}${l.map(({ i, d }) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><span class="corpo"><b>${maiuscula(semana(d))}, ${fmt(d, { day: '2-digit', month: '2-digit' })}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${i.dados.ini} às ${i.dados.fim} · ${NOME_ESTADO[e]}</small></span></div>${botoesPresenca(i, d, e)}</div>`; }).join('') || '<p class="vazio">Nenhuma aula até hoje.</p>'}</div>`);
+  abrir(esc(nome), `<div id="materia" data-nome="${esc(nome)}" data-q="${q}">${resumoFreq(q, nome)}<button class="botao leve" data-acao="carga" data-nome="${esc(nome)}" data-q="${q}">${cargaDe(q, nome) ? `Mudar a carga horária: ${cargaDe(q, nome)} h` : 'Colocar a carga horária'}</button>${provasDe(q).filter(i => i.dados.materia === nome && !i.dados.feito && i.dados.data >= hoje()).map(i => linhaProva(i)).join('')}${l.map(({ i, d }) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><span class="corpo"><b>${maiuscula(semana(d))}, ${fmt(d, { day: '2-digit', month: '2-digit' })}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${i.dados.ini} às ${i.dados.fim} · ${NOME_ESTADO[e]}</small></span></div>${botoesPresenca(i, d, e)}</div>`; }).join('') || '<p class="vazio">Nenhuma aula até hoje.</p>'}</div>`);
   folha.scrollTop = topo;
 }
 
@@ -80,19 +90,32 @@ const botaoHorario = q => `<button class="botao leve" data-acao="horario" data-q
 function verHorario(q) {
   const l = aulasDe(q), s = semestre(q), dm = d => fmt(d, { day: '2-digit', month: '2-digit' });
   abrir(maiuscula(nomeHorario(q)), `<div id="horario" data-q="${q}"><p class="dica">Toque em uma aula para mudar a matéria, o dia ou a hora, ou para apagar.</p><button class="botao" data-acao="horario-aula" data-q="${q}">Adicionar aula</button>
-    ${[1, 2, 3, 4, 5, 6, 0].map(d => [d, l.filter(i => i.dados.dia === d)]).filter(([, x]) => x.length).map(([d, x]) => `<h3 class="grupo">${DIAS[d]}</h3>${x.map(i => `<button class="linha" data-acao="horario-aula" data-q="${q}" data-id="${esc(i.id)}"><i class="ponto ${cor(q, i.dados.nome)}"></i><span class="corpo">${esc(i.dados.nome)}<small>${i.dados.ini} às ${i.dados.fim} · ${aulas(i.dados.n)}</small></span>${ic('depois')}</button>`).join('')}`).join('') || '<p class="vazio">Nenhuma aula ainda.</p>'}
+    ${[1, 2, 3, 4, 5, 6, 0, -1].map(d => [d, l.filter(i => i.dados.dia === d)]).filter(([, x]) => x.length).map(([d, x]) => `<h3 class="grupo">${DIAS[d] || 'Em datas marcadas'}</h3>${x.map(i => `<button class="linha" data-acao="horario-aula" data-q="${q}" data-id="${esc(i.id)}"><i class="ponto ${cor(q, i.dados.nome)}"></i><span class="corpo">${esc(i.dados.nome)}<small>${i.dados.ini} às ${i.dados.fim} · ${aulas(i.dados.n)}${textoRepete(i.dados) ? `<br>${textoRepete(i.dados)}` : ''}</small></span>${ic('depois')}</button>`).join('')}`).join('') || '<p class="vazio">Nenhuma aula ainda.</p>'}
     <button class="botao leve" data-acao="horario-semestre" data-q="${q}">${s ? `Mudar o semestre: ${dm(s.inicio)}${s.fim ? ` a ${dm(s.fim)}` : ''}` : 'Definir o semestre'}</button></div>`);
 }
 const autoN = (ini, fim) => Math.max(1, Math.round((minutos(fim) - minutos(ini)) / 55));
 function formAula(id, novo, volta) {
   const a = itens[id]?.dados || { quem: DUAS.includes(deQuem()) ? deQuem() : eu, dia: 1, ini: '', fim: '', nome: '', ...novo };
+  const cada = a.cada ?? 1, dia = a.dia >= 0 ? a.dia : 1, base = semestre(a.quem)?.inicio > hoje() ? semestre(a.quem).inicio : hoje(), desde = a.desde || somaDias(base, (dia - data(base).getDay() + 7) % 7), carga = a.nome ? cargaDe(a.quem, a.nome) : 0;
   abrir(id ? 'Editar aula' : 'Nova aula', `<form data-form="aula" data-id="${esc(id || '')}"><input type="hidden" name="volta" value="${volta || ''}">${campo('Matéria', `<input name="nome" required maxlength="40" list="lista-materias" autocomplete="off" placeholder="Cálculo 1" value="${esc(a.nome)}"><datalist id="lista-materias">${materias(a.quem).map(m => `<option value="${esc(m)}">`).join('')}</datalist>`)}
     <div class="campo" role="radiogroup" aria-label="De quem">De quem<div class="seg">${['kelly', 'isabella'].map(k => `<label><input type="radio" name="quem" value="${k}" ${k === a.quem ? 'checked' : ''}><span>${NOMES[k]}</span></label>`).join('')}</div></div>
-    ${campo('Dia', `<select name="dia">${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}" ${d === a.dia ? 'selected' : ''}>${DIAS[d]}</option>`).join('')}</select>`)}
+    ${campo('Repete', `<select name="cada">${[1, 2, 3, 4, 0].map(k => `<option value="${k}" ${k === cada ? 'selected' : ''}>${REPETE[k]}</option>`).join('')}</select>`)}
+    <div data-se="1" ${cada === 1 ? '' : 'hidden'}>${campo('Dia', `<select name="dia">${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}" ${d === dia ? 'selected' : ''}>${DIAS[d]}</option>`).join('')}</select>`)}</div>
+    <div data-se="n" ${cada > 1 ? '' : 'hidden'}>${campo('Dia da primeira aula', `<input name="desde" type="date" value="${desde}">`)}<p class="dica">O dia da semana e as semanas com aula são contados a partir desta data.</p></div>
+    <div class="campo" data-se="0" ${cada === 0 ? '' : 'hidden'}>Dias de aula<input type="hidden" name="datas" value="${esc(JSON.stringify(a.datas || []))}"><div id="datas">${listaDatas(a.datas || [])}</div><div class="dupla"><input name="dataNova" type="date" aria-label="Dia de aula"><button type="button" class="botao leve" data-acao="data-mais">Adicionar dia</button></div></div>
     <div class="dupla">${campo('Começa', `<input name="ini" type="time" required value="${esc(a.ini)}">`)}${campo('Termina', `<input name="fim" type="time" required value="${esc(a.fim)}">`)}</div>
     ${campo('Vale quantas aulas? (opcional)', `<input name="n" type="number" inputmode="numeric" min="1" max="10" placeholder="Calculo pela duração" value="${esc(a.n)}">`)}
+    ${campo('Carga horária da matéria, em horas (opcional)', `<input name="carga" type="number" inputmode="numeric" min="1" max="500" placeholder="Ex.: 64" value="${carga || ''}">`)}<p class="dica">O limite de faltas é 25% dela. Cada aula conta como 1 hora.</p>
     ${rodape(id, `<button type="button" class="botao perigo" data-acao="aula-apagar" data-id="${esc(id)}">Apagar esta aula</button>`)}</form>`);
 }
+const listaDatas = l => l.map(d => `<div class="linha"><span class="corpo">${maiuscula(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</span><button type="button" class="ico" data-acao="data-tira" data-dia="${d}" aria-label="Tirar ${fmt(d, { day: 'numeric', month: 'long' })}">✕</button></div>`).join('') || '<p class="dica">Nenhum dia ainda.</p>';
+const juntaData = (l, d) => d ? [...new Set([...l, d])].sort() : l;
+function trocaDatas(muda) { const f = $('[data-form=aula]', folha), l = muda(JSON.parse(f.datas.value), f); f.datas.value = JSON.stringify(l); $('#datas', folha).innerHTML = listaDatas(l); }
+document.addEventListener('input', e => {
+  const f = e.target.form; if (f?.dataset.form !== 'aula') return;
+  if (e.target.name === 'cada') f.querySelectorAll('[data-se]').forEach(x => { x.hidden = x.dataset.se !== (+f.cada.value > 1 ? 'n' : f.cada.value); });
+  if (e.target.name === 'nome' && !f.carga.value) f.carga.value = cargaDe(f.quem.value, f.nome.value.trim()) || '';   // matéria que já tem carga
+});
 const listaFolgas = l => l.map(x => `<div class="linha"><span class="corpo">${esc(x.n)}<small>${maiuscula(fmt(x.d, { weekday: 'long', day: 'numeric', month: 'long' }))}</small></span><button type="button" class="ico" data-acao="folga-tira" data-dia="${x.d}" aria-label="Tirar ${esc(x.n)}">✕</button></div>`).join('') || '<p class="dica">Coloque os feriados da cidade e os dias de evento.</p>';
 const juntaFolga = (l, d, n) => d ? [...l.filter(x => x.d !== d), { d, n: n.trim() || 'Sem aula' }].sort((a, b) => a.d.localeCompare(b.d)) : l;
 function trocaFolgas(muda) { const f = $('[data-form=semestre]', folha), l = muda(JSON.parse(f.folgas.value), f); f.folgas.value = JSON.stringify(l); $('#folgas', folha).innerHTML = listaFolgas(l); }
@@ -115,11 +138,11 @@ const deQuemAula = () => `<div class="seg-abas" role="group" aria-label="Ver hor
 const ABAS_AULA = () => juntas() ? { dia: 'Dia', semana: 'Semana', mes: 'Mês', provas: 'Provas' } : { dia: 'Hoje', semana: 'Semana', mes: 'Mês', lista: 'Faltas', provas: 'Provas' };
 const visaoAula = () => v.aulaVisao in ABAS_AULA() ? v.aulaVisao : v.aulaVisao === 'tres' ? 'semana' : 'dia';
 const topoAulas = () => `${deQuemAula()}<div class="abas-aula" role="tablist" aria-label="O que ver em Aulas">${Object.entries(ABAS_AULA()).map(([k, n]) => `<button role="tab" data-acao="aula-visao" data-k="${k}" aria-selected="${k === visaoAula()}">${n}</button>`).join('')}</div>`;
-function proximaAula(q) { // a de agora ou a primeira que vem, em até duas semanas
+function proximaAula(q) { // a de agora ou a primeira que vem, em até quatro semanas
   const s = semestre(q), m = agoraMin();
-  for (let k = 0; k < 15; k++) {
+  for (let k = 0; k < 29; k++) {
     const d = somaDias(hoje(), k); if (s && !temAula(s, d)) continue;
-    const i = aulasDe(q, data(d).getDay()).find(i => (k || minutos(i.dados.fim) > m) && estadoAula(i, d, s || {}) !== 'sem'); if (i) return { i, d, agora: !k && minutos(i.dados.ini) <= m };
+    const i = aulasNoDia(q, d).find(i => (k || minutos(i.dados.fim) > m) && estadoAula(i, d, s || {}) !== 'sem'); if (i) return { i, d, agora: !k && minutos(i.dados.ini) <= m };
   }
 }
 function cartaoProxima(q) {
@@ -130,7 +153,7 @@ const semMarcar = (q, s) => aulasDe(q).flatMap(i => diasDaAula(i, s, s.fim && s.
 const linhaDia = (i, d, s) => { const e = estadoAula(i, d, s); return `<div class="aula"><div class="aula-cab"><span class="corpo"><b>${esc(i.dados.nome)}</b><small class="${e === 'esquecida' ? 'atraso' : ''}">${maiuscula(semana(d))}, ${fmt(d, { day: '2-digit', month: '2-digit' })} · ${i.dados.ini}</small></span></div>${botoesPresenca(i, d, e)}</div>`; };
 function telaHoje(q) {
   if (!aulasDe(q).length) return `<section class="cartao"><p class="vazio">Coloque o horário de ${NOMES[q]}: as aulas aparecem aqui todo dia, com a presença a um toque.</p><button class="botao" data-acao="nova-aula">Colocar a primeira aula</button></section>`;
-  const s = semestre(q), d = v.dia, eHoje = d === hoje(), faixa = somaDias(d, -data(d).getDay()), l = aulasDe(q, data(d).getDay()), folga = folgaDe(s, d) || comemorativas(d, d).find(x => x.feriado)?.nome, atras = s ? semMarcar(q, s) : [];
+  const s = semestre(q), d = v.dia, eHoje = d === hoje(), faixa = somaDias(d, -data(d).getDay()), l = aulasNoDia(q, d), folga = folgaDe(s, d) || comemorativas(d, d).find(x => x.feriado)?.nome, atras = s ? semMarcar(q, s) : [];
   const provas = provasDe(q).filter(i => !i.dados.feito && (i.dados.data >= hoje() || pendente(i.dados))).slice(0, 3);
   return `${eHoje ? cartaoProxima(q) : ''}<section class="cartao" id="aulas-dia"><div class="ag-semana">${Array.from({ length: 7 }, (_, k) => somaDias(faixa, k)).map(x => `<button data-acao="dia" data-dia="${x}" class="${x === hoje() ? 'hoje' : ''}" ${x === d ? 'aria-current="date"' : ''} aria-label="${fmt(x, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${'DSTQQSS'[data(x).getDay()]}</small><b>${data(x).getDate()}</b></button>`).join('')}</div>
     <div class="nav"><button data-acao="aula-dia" data-n="-1" aria-label="Dia anterior">${ic('antes')}</button><b>${eHoje ? 'Hoje' : d === somaDias(hoje(), -1) ? 'Ontem' : maiuscula(fmt(d, { weekday: 'long' }))}, ${fmt(d, { day: 'numeric', month: 'long' })}</b><button data-acao="aula-dia" data-n="1" aria-label="Próximo dia">${ic('depois')}</button></div>
@@ -144,7 +167,10 @@ TELAS.aulas = () => {
   if (x === 'semana' || x === 'mes' || q === 'juntas') return telaAgenda();
   return topoAulas() + (x === 'dia' ? telaHoje(q) : cartaoFreq(q));
 };
+ENVIOS.carga = (f, q) => { porCarga(q, f.nome, +f.carga || 0); verMateria(f.nome, q); };
 Object.assign(ACOES, {
+  carga: b => abrir('Carga horária', `<form data-form="carga" data-id="${b.dataset.q}"><input type="hidden" name="nome" value="${esc(b.dataset.nome)}">${campo(`${esc(b.dataset.nome)}, em horas`, `<input name="carga" type="number" inputmode="numeric" min="1" max="500" placeholder="Ex.: 64" value="${cargaDe(b.dataset.q, b.dataset.nome) || ''}">`)}<p class="dica fim">O limite de faltas é 25% dela. Cada aula conta como 1 hora. Em branco, o app conta pelas aulas do semestre.</p>${rodape()}</form>`),
+  'data-mais': () => trocaDatas((l, f) => { if (!f.dataNova.value) { f.dataNova.focus(); return l; } const r = juntaData(l, f.dataNova.value); f.dataNova.value = ''; return r; }), 'data-tira': b => trocaDatas(l => l.filter(d => d !== b.dataset.dia)),
   'aulas-ver': b => { v.aulasDe = b.dataset.q; desenhar(); scrollTo(0, 0); }, 'nova-aula': () => formAula(), horario: b => verHorario(b.dataset.q), 'horario-aula': b => formAula(b.dataset.id, { quem: b.dataset.q }, b.dataset.q), 'horario-semestre': b => { v.aulasDe = b.dataset.q; formSemestre(); }, aula: b => formAula(b.dataset.id), semestre: () => formSemestre(), 'folga-ver': b => { v.aulasDe = b.dataset.id; formSemestre(); },
   'folga-mais': () => trocaFolgas((l, f) => { if (!f.folgaD.value) { f.folgaD.focus(); return l; } const r = juntaFolga(l, f.folgaD.value, f.folgaN.value); f.folgaD.value = f.folgaN.value = ''; return r; }), 'folga-tira': b => trocaFolgas(l => l.filter(x => x.d !== b.dataset.dia)), materia: b => verMateria(b.dataset.nome, b.dataset.q),
   'aula-dia': b => { v.dia = somaDias(v.dia, +b.dataset.n); desenhar(); }, 'aula-hoje': () => { v.dia = hoje(); desenhar(); },
@@ -161,11 +187,16 @@ Object.assign(ACOES, {
   },
 });
 ENVIOS.aula = (f, id) => {
-  const nome = f.nome.trim().replace(/\s+/g, ' '), dia = +f.dia, ini = minutos(f.ini), fim = minutos(f.fim); if (fim <= ini) throw 'A aula precisa terminar depois de começar.';
-  const bate = aulasDe(f.quem, dia).find(i => i.id !== id && minutos(i.dados.ini) < fim && minutos(i.dados.fim) > ini); if (bate) throw `Já tem ${bate.dados.nome} nesse horário.`;
+  const nome = f.nome.trim().replace(/\s+/g, ' '), cada = +(f.cada ?? 1), datas = cada === 0 ? juntaData(JSON.parse(f.datas), f.dataNova) : [], dia = cada === 0 ? -1 : cada > 1 && f.desde ? data(f.desde).getDay() : +f.dia, ini = minutos(f.ini), fim = minutos(f.fim); if (fim <= ini) throw 'A aula precisa terminar depois de começar.';
+  if (cada > 1 && !f.desde) throw 'Coloque o dia da primeira aula.';
+  if (cada === 0 && !datas.length) throw 'Coloque pelo menos um dia de aula.';
+  const s = semestre(f.quem), fora = s && datas.find(d => !temAula(s, d)); if (fora) throw `${fmt(fora, { day: '2-digit', month: '2-digit' })} está fora do semestre.`;
+  const quando = { dia, cada, desde: cada > 1 ? f.desde : '', datas }, de = s?.inicio || somaDias(hoje(), -180);
+  const juntos = a => { for (let k = 0; k < 370; k++) { const d = somaDias(de, k); if (temNoDia(a, d) && temNoDia(quando, d)) return true; } return false; };   // semanas alternadas podem dividir o horário
+  const bate = aulasDe(f.quem).find(i => i.id !== id && minutos(i.dados.ini) < fim && minutos(i.dados.fim) > ini && juntos(i.dados)); if (bate) throw `Já tem ${bate.dados.nome} nesse horário.`;
   const igual = materias(f.quem).find(m => m.toLowerCase() === nome.toLowerCase());
-  const dados = { quem: f.quem, nome: igual || nome, dia, ini: f.ini, fim: f.fim, n: +f.n || autoN(f.ini, f.fim) };
-  const era = itens[id]?.dados;
+  const dados = { quem: f.quem, nome: igual || nome, ...quando, ini: f.ini, fim: f.fim, n: +f.n || autoN(f.ini, f.fim) };
+  const era = itens[id]?.dados; dados.carga = +f.carga || (id ? 0 : cargaDe(f.quem, dados.nome));
   if (era && era.n === dados.n && era.n === autoN(era.ini, era.fim)) dados.n = autoN(f.ini, f.fim);   // mudou só a hora: a quantidade acompanha
   if (era && era.quem === f.quem && era.nome !== dados.nome) { // a mesma matéria em outros dias, e as provas dela
     const outras = aulasDe(f.quem).filter(i => i.id !== id && i.dados.nome === era.nome), provas = provasDe(f.quem).filter(i => i.dados.materia === era.nome);
@@ -174,6 +205,7 @@ ENVIOS.aula = (f, id) => {
     if (todas || !outras.length) provas.forEach(i => mudar(i.id, { materia: dados.nome, titulo: i.dados.titulo.replace(era.nome, dados.nome) }));
   }
   if (id) mudar(id, dados); else salvar('aula', dados);
+  porCarga(dados.quem, dados.nome, dados.carga);
   if (f.volta) verHorario(f.volta);
 };
 ENVIOS.semestre = (f, q) => {

@@ -34,7 +34,7 @@ function agendaDe(ini, fim, c = camadasAgora()) { // dia -> itens; os sem horár
       const fs = ['kelly', 'isabella'].filter(q => c[q] && temAula(semestre(q), d)).map(q => ({ q, n: folgaDe(semestre(q), d) })).filter(x => x.n);
       fs.filter((x, k) => fs.findIndex(y => y.n === x.n) === k).forEach(x => l.push({ tipo: 'data', id: x.q, dia: d, titulo: x.n, sub: 'Sem aula', quem: fs.length > 1 ? 'casal' : x.q, acao: 'folga-ver' }));
     }
-    if (c.aulas) for (const q of ['kelly', 'isabella']) if (c[q]) { const s = semestre(q); if (!s || temAula(s, d)) for (const i of aulasDe(q, data(d).getDay())) { const estado = s ? estadoAula(i, d, s) : estadoAula(i, d, {}) === 'sem' ? 'sem' : ''; if (estado !== 'sem' || itens[chavePresenca(i.id, d)]?.dados.s === 'sem') l.push({ tipo: 'aula', estado, nula: estado === 'sem', id: i.id, dia: d, titulo: i.dados.nome, quem: q, acao: 'aula-dia-ver', ini: minutos(i.dados.ini), fim: minutos(i.dados.fim) }); } }
+    if (c.aulas) for (const q of ['kelly', 'isabella']) if (c[q]) { const s = semestre(q); if (!s || temAula(s, d)) for (const i of aulasNoDia(q, d)) { const estado = s ? estadoAula(i, d, s) : estadoAula(i, d, {}) === 'sem' ? 'sem' : ''; if (estado !== 'sem' || itens[chavePresenca(i.id, d)]?.dados.s === 'sem') l.push({ tipo: 'aula', estado, nula: estado === 'sem', id: i.id, dia: d, titulo: i.dados.nome, quem: q, acao: 'aula-dia-ver', ini: minutos(i.dados.ini), fim: minutos(i.dados.fim) }); } }
     if (c.tarefas) for (const i of lista('tarefa')) { const t = i.dados; if (!c[t.quem]) continue;
       const atrasada = d === hoje() && !t.repete && t.data < d && !t.feitos?.[t.data]; if (!atrasada && !tarefaNoDia(t, d)) continue;
       const dia = atrasada ? t.data : d; l.push({ tipo: 'tarefa', id: i.id, dia, titulo: t.titulo, quem: t.quem, acao: 'tarefa', feito: !!t.feitos?.[dia], sub: atrasada ? `Atrasada, era ${fmt(t.data, { day: '2-digit', month: '2-digit' })}` : 'Tarefa', atrasada, ...(t.hora && !atrasada && { ini: minutos(t.hora), fim: t.fim ? minutos(t.fim) : Math.min(1440, minutos(t.hora) + 30) }) }); }
@@ -90,8 +90,8 @@ function gradeMes(d0, cheia) { // calendário do mês; cheio mostra os itens, pe
     : `<div class="grade ag-escolhe">${cab}${[...dias].map(([d, l]) => `<button data-acao="dia" data-dia="${d}" class="${cls(d)} ${l.some(x => x.tipo === 'data') ? 'festa' : ''} ${l.some(x => x.tipo !== 'data') ? 'tem' : ''}" aria-label="${esc(rot(d, l))}">${data(d).getDate()}</button>`).join('')}</div>`;
 }
 // Horário de aulas: só da primeira à última aula, e sem sábado e domingo quando não há aula neles
-const soUteis = () => { const l = naAula() && !juntas() ? aulasDe(deQuem()) : []; return l.length > 0 && l.every(i => i.dados.dia > 0 && i.dados.dia < 6) && !provasDe(deQuem()).some(i => !util(i.dados.data) && Math.abs(difDias(i.dados.data, v.dia)) <= 40); };   // prova no sábado traz o fim de semana de volta
-const util = d => data(d).getDay() % 6 > 0;
+const soUteis = () => { const l = naAula() && !juntas() ? aulasDe(deQuem()) : []; return l.length > 0 && l.every(i => i.dados.cada === 0 ? i.dados.datas.every(util) : util2(i.dados.dia)) && !provasDe(deQuem()).some(i => !util(i.dados.data) && Math.abs(difDias(i.dados.data, v.dia)) <= 40); };   // prova no sábado traz o fim de semana de volta
+const util2 = n => n > 0 && n < 6, util = d => data(d).getDay() % 6 > 0;
 let regua = { h0: 0, h1: 24, px: HORA };
 const alturaDe = min => (min / 60 - regua.h0) * regua.px;
 function medirRegua(n, dias) { // o dia começa às 6h (7h em Aulas), a não ser que haja algo antes
@@ -164,4 +164,4 @@ document.addEventListener('change', e => {
   if (e.target.name === 'camada') { v.camadas[e.target.value] = e.target.checked; gravar('camadas', v.camadas); desenhar(); }
 });
 // Tocar num horário vazio abre um compromisso naquele horário
-document.addEventListener('click', e => { if (!e.target.classList?.contains('ag-col')) return; const m = Math.min(1410, Math.floor((e.clientY - e.target.getBoundingClientRect().top) / regua.px * 2) * 30 + regua.h0 * 60); const d = e.target.dataset.dia; if (naAula() && !juntas()) formAula(undefined, { dia: data(d).getDay(), ini: relogio(m), fim: relogio(Math.min(1439, m + 110)) }); else formEvento(undefined, d, relogio(m)); });
+document.addEventListener('click', e => { if (!e.target.classList?.contains('ag-col')) return; const m = Math.min(1410, Math.floor((e.clientY - e.target.getBoundingClientRect().top) / regua.px * 2) * 30 + regua.h0 * 60); const d = e.target.dataset.dia; if (naAula() && !juntas()) formAula(undefined, { dia: data(d).getDay(), desde: d, ini: relogio(m), fim: relogio(Math.min(1439, m + 110)) }); else formEvento(undefined, d, relogio(m)); });

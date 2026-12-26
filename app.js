@@ -38,7 +38,11 @@ const DESENHOS = {
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${DESENHOS[n]}</svg>`;
 let relogioAviso;
-function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(relogioAviso); relogioAviso = setTimeout(() => a.classList.remove('on'), 3200); }
+function avisar(t, acao) { // acao = { rotulo, fazer }: um botão no próprio aviso
+  const a = $('#aviso'); a.textContent = t; a.classList.toggle('com-botao', !!acao);
+  if (acao) { const b = document.createElement('button'); b.textContent = acao.rotulo; b.onclick = () => { a.classList.remove('on'); acao.fazer(); }; a.append(b); }
+  a.classList.add('on'); clearTimeout(relogioAviso); relogioAviso = setTimeout(() => a.classList.remove('on'), acao ? 6000 : 3200);
+}
 
 /* ---------- dados neste aparelho ---------- */
 const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem(k)) ?? padrao; } catch { return padrao; } };
@@ -222,21 +226,12 @@ const linhaEvento = o => `<button class="linha" data-acao="evento" data-id="${es
   <span class="corpo">${esc(o.e.titulo)}<small>${semana(o.d)} · ${o.f > o.d ? `até ${fmt(o.f, { day: 'numeric', month: 'short' }).replace('.', '')}` : o.e.hora ? esc(o.e.hora) + (o.e.fim ? ' às ' + esc(o.e.fim) : '') : 'Dia inteiro'}</small></span>${tag(o.e.quem)}</button>`;
 const linhaData = o => `<div class="linha festiva"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span><span class="corpo">${o.nome}<small>${semana(o.d)}${o.feriado ? ' · Feriado nacional' : ''}</small></span>${ic('festa')}</div>`;
 const linhaCompra = i => `<div class="linha ${i.dados.comprado ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!i.dados.comprado}" data-acao="marcar" data-id="${esc(i.id)}"><span class="check">${i.dados.comprado ? ic('check') : ''}</span>
-  <span class="corpo">${esc(i.dados.nome)}</span>${i.dados.qtd ? `<small>${esc(i.dados.qtd)}</small>` : ''}${i.dados.por in NOMES ? tag(i.dados.por) : ''}</button><button class="ico" data-acao="compra" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`;
+  <span class="corpo">${esc(i.dados.nome)}</span>${i.dados.qtd ? `<small>${esc(i.dados.qtd)}</small>` : ''}${i.dados.por in NOMES ? `<span class="tag quem ${i.dados.por}" title="${NOMES[i.dados.por]} colocou na lista" aria-label="${NOMES[i.dados.por]} colocou na lista">${NOMES[i.dados.por][0]}</span>` : ''}</button><button class="ico" data-acao="compra" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`;
 const soma = (l, pago) => l.filter(x => x.pago === pago).reduce((s, x) => s + x.valor, 0);
 const pagoPor = (l, q) => l.reduce((s, x) => s + (x.pagou === q ? x.valor : x.pagou === 'casal' ? (q === 'kelly' ? Math.ceil : Math.floor)(x.valor / 2) : 0), 0);
 const totais = l => `<div class="totais"><div>Em aberto<b>${reais(soma(l, false))}</b></div><div>Pago<b>${reais(soma(l, true))}</b></div></div>`;
 
 const TELAS = {
-  inicio() {
-    const foto = itens.capa?.dados?.foto, prox = ocorrencias(hoje(), somaDias(hoje(), 180)).slice(0, 3), festa = comemorativas(hoje(), somaDias(hoje(), 120))[0], emDias = difDias(hoje(), festa.d), falta = compras().filter(i => !i.dados.comprado).sort((a, b) => a.dados.criado - b.dados.criado), grupos = porCategoria(falta), docs = lista('documento').length;
-    return `<button class="capa" data-acao="foto" aria-label="Trocar a foto de vocês">${foto ? `<img src="${esc(foto)}" alt="">` : '<span class="mono">K &amp; I<small>Toque para colocar uma foto de vocês</small></span>'}
-      <span class="leg"><span>${fmt(hoje(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><b>Kelly e Isabella</b></span></button>
-    <section class="cartao">${cab('agenda', 'Agenda', 'novo-evento', 'Novo compromisso')}${prox.length ? '<p class="sub">Próximos compromissos</p>' + prox.map(linhaEvento).join('') : '<p class="vazio">Nenhum compromisso marcado.</p>'}<p class="sub">Próxima data: ${festa.nome}, ${emDias === 0 ? 'hoje' : emDias === 1 ? 'amanhã' : `em ${emDias} dias`}</p><button class="link" data-aba="agenda">Ver agenda ›</button></section>
-    <section class="cartao">${cab('mercado', 'Mercado', 'ir-mercado', 'Adicionar item')}${falta.length ? `<p class="sub">Para comprar · ${falta.length}</p>` + (categorias().length ? `<div class="desliza" id="desliza" tabindex="0" role="group" aria-label="Categorias do mercado">${grupos.map(([n, l]) => `<div><h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>${l.slice(0, 4).map(linhaCompra).join('')}${l.length > 4 ? `<p class="dica">e mais ${l.length - 4}</p>` : ''}</div>`).join('')}</div>${grupos.length > 1 ? '<p class="dica">Arraste para o lado para ver as outras categorias.</p>' : ''}` : falta.slice(0, 4).map(linhaCompra).join('')) : '<p class="vazio">Nada para comprar.</p>'}<button class="link" data-aba="mercado">Ver lista ›</button></section>
-    <section class="cartao">${cab('financas', 'Finanças', 'novo-boleto', 'Nova conta ou compra')}<p class="sub">${mesAno(hoje())}</p>${totais(boletosDoMes(hoje().slice(0, 7)))}<button class="link" data-acao="ir-financas">Ver finanças ›</button></section>
-    <section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}<button class="link" data-aba="documentos">${docs ? `Ver ${docs} documento${docs > 1 ? 's' : ''} ›` : 'Guardar o primeiro documento ›'}</button></section>`;
-  },
   documentos() {
     return `<section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}
       <input class="busca" id="busca" type="search" placeholder="Buscar documento" aria-label="Buscar documento" value="${esc(v.busca)}">
@@ -244,13 +239,13 @@ const TELAS = {
   },
   mercado() {
     const c = compras().sort((a, b) => a.dados.criado - b.dados.criado), falta = c.filter(i => !i.dados.comprado), ok = c.filter(i => i.dados.comprado), cats = categorias(), atual = catAtual();
-    const grupos = porCategoria(falta);
-    return `<section class="cartao">${cab('mercado', 'Mercado')}
-      <form class="add" data-form="compra"><input id="item" name="nome" placeholder="Adicionar item" aria-label="Item" required maxlength="80" autocomplete="off" enterkeyhint="done"><input id="qtd" name="qtd" placeholder="Qtd" aria-label="Quantidade" maxlength="12" autocomplete="off"><button class="mais verde" aria-label="Adicionar">${ic('mais')}</button></form>
-      <div class="cats" role="group" aria-label="Categoria dos próximos itens">${cats.length ? [['', 'Sem categoria'], ...cats.map(k => [k.id, k.dados.nome])].map(([id, n]) => `<button data-acao="cat" data-id="${esc(id)}" aria-pressed="${id === atual}">${esc(n)}</button>`).join('') : ''}<button class="nova" data-acao="nova-cat">+ Categoria</button></div>
+    return `<div class="titulo"><h2>Mercado</h2><p>${c.length ? falta.length ? `${falta.length} para comprar${ok.length ? `, ${ok.length} no carrinho` : ''}` : 'Tudo no carrinho!' : 'A lista está vazia.'}</p></div>
+      ${c.length ? `<span class="barra-meta" role="progressbar" aria-label="Itens no carrinho" aria-valuenow="${ok.length}" aria-valuemax="${c.length}"><i style="width:${ok.length / c.length * 100}%"></i></span>` : ''}
+      <div class="cats" id="cats" role="group" aria-label="Categoria dos próximos itens">${cats.length ? [['', 'Sem categoria'], ...cats.map(k => [k.id, k.dados.nome])].map(([id, n]) => `<button data-acao="cat" data-id="${esc(id)}" aria-pressed="${id === atual}">${esc(n)}</button>`).join('') : ''}<button class="nova" data-acao="nova-cat">+ Categoria</button></div>
       ${atual ? `<p class="dica">Os próximos itens entram em ${esc(itens[atual].dados.nome)}. <button class="texto" data-acao="editar-cat" data-id="${esc(atual)}">Editar categoria</button></p>` : ''}
-      <p class="sub">Para comprar · ${falta.length}</p>${grupos.map(([n, l]) => (cats.length ? `<h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>` : '') + l.map(linhaCompra).join('')).join('') || `<p class="vazio">${ok.length ? 'Tudo comprado!' : 'A lista está vazia.'}</p>`}
-      ${ok.length ? `<p class="sub">Comprados · ${ok.length}</p><p class="dica">${ok.some(volta) ? 'Ao finalizar, os itens das categorias que se repetem voltam para a lista. Os outros saem.' : 'Saem da lista ao finalizar ou amanhã. Toque para desmarcar.'}</p>${ok.map(linhaCompra).join('')}<button class="botao verde" data-acao="finalizar">Finalizar compra</button>` : ''}</section>`;
+      ${porCategoria(falta).map(([n, l]) => `<section class="cartao lista">${cats.length ? `<h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>` : ''}${l.map(linhaCompra).join('')}</section>`).join('') || `<section class="cartao"><p class="vazio">${ok.length ? 'Tudo comprado! Finalize a compra abaixo.' : 'Escreva o primeiro item no campo aqui embaixo.'}</p></section>`}
+      ${ok.length ? `<section class="cartao lista carrinho"><h3 class="grupo">No carrinho<small>${ok.length}</small></h3>${ok.map(linhaCompra).join('')}<button class="botao verde" data-acao="finalizar">Finalizar compra</button><p class="dica">${ok.some(volta) ? 'Os itens das categorias que se repetem voltam para a lista. Os outros saem.' : 'Os itens saem da lista ao finalizar ou amanhã.'}</p></section>` : ''}
+      <form class="add" data-form="compra"><input id="item" name="nome" placeholder="Adicionar item" aria-label="Item" required maxlength="80" autocomplete="off" enterkeyhint="done"><input id="qtd" name="qtd" placeholder="Qtd" aria-label="Quantidade" maxlength="12" autocomplete="off"><button class="mais verde" aria-label="Adicionar">${ic('mais')}</button></form>`;
   },
 };
 const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -260,18 +255,19 @@ function listaDocs() {
     || `<p class="vazio">${lista('documento').length ? 'Nenhum documento encontrado.' : 'Guarde aqui CNH, passaporte, comprovantes…'}</p>`;
 }
 function pintarAbas() {
-  $('#abas').innerHTML = ORDEM.filter(k => k in TELAS).map(k => `<button data-aba="${k}" title="${NOME_ABA(k)}" ${v.aba === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${NOME_ABA(k)}</span></button>`).join('') + `<button data-acao="ajustes" title="Ajustes">${ic('menu')}<span>Ajustes</span></button>`;
+  $('#abas').innerHTML = ORDEM.map(k => `<button data-aba="${k}" title="${NOME_ABA(k)}" ${v.aba === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${NOME_ABA(k)}</span></button>`).join('') + `<button data-acao="ajustes" title="Ajustes">${ic('menu')}<span>Ajustes</span></button>`;
 }
 let desenhar = function () {   // o extras.js acrescenta o mapa
   const tela = $('#tela'), entrar = NUVEM && !sessao, inicial = entrar || !eu;
   document.body.classList.toggle('sem-abas', inicial);
   // preserva o que estiver sendo digitado quando a sincronização redesenha a tela
-  const rolagem = $('#desliza')?.scrollLeft, ativo = document.activeElement, foco = tela.contains(ativo) && ativo.id, digitado = Object.fromEntries([...tela.querySelectorAll('input[id]')].map(e => [e.id, e.value]));
+  const rolagem = $('#desliza')?.scrollLeft, rolaCats = $('#cats')?.scrollLeft, ativo = document.activeElement, foco = tela.contains(ativo) && ativo.id, digitado = Object.fromEntries([...tela.querySelectorAll('input[id]')].map(e => [e.id, e.value]));
   if (entrar) tela.innerHTML = `<section class="cartao"><form data-form="entrar"><div class="cab"><h2>Entrar</h2></div><label class="campo">E-mail<input id="email" name="email" type="email" autocomplete="username" required></label><label class="campo">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="botao">Entrar</button></form></section>`;
   else if (!eu) tela.innerHTML = `<section class="cartao"><div class="cab"><h2>Quem está usando este celular?</h2></div><button class="botao" data-acao="sou" data-q="kelly">Kelly</button><button class="botao" data-acao="sou" data-q="isabella">Isabella</button></section>`;
-  else tela.innerHTML = TELAS[v.aba]();
+  else tela.innerHTML = TELAS[v.aba]?.() ?? '';   // a tela pode estar num arquivo que ainda vai carregar
   for (const [id, valor] of Object.entries(digitado)) { const e = document.getElementById(id); if (e) e.value = valor; }
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
+  if (rolaCats && $('#cats')) $('#cats').scrollLeft = rolaCats;
   if (rolagem && $('#desliza')) $('#desliza').scrollLeft = rolagem;
   pintarAbas();
 };
@@ -427,8 +423,9 @@ const ACOES = {
   'pago-por': b => { const { id, mes, q } = b.dataset; mudar(id, { pagos: { ...itens[id].dados.pagos, [mes]: q } }); folha.close(); },
   pular: b => { mudar(b.dataset.id, { excecoes: [...(itens[b.dataset.id].dados.excecoes || []), b.dataset.dia] }); folha.close(); },
   apagar: async b => {
-    if (!confirm('Apagar de vez? Também some do celular da outra pessoa.')) return;
-    const id = b.dataset.id, doc = itens[id]?.tipo === 'documento'; if (doc) await arqApagar(id); apagar(id); folha.close();
+    const id = b.dataset.id, i = itens[id]; if (!i) return;
+    if (i.tipo === 'documento') { if (!confirm('Apagar de vez? Também some do celular da outra pessoa.')) return; await arqApagar(id); apagar(id); return folha.close(); }
+    apagar(id); folha.close(); avisar('Apagado.', { rotulo: 'Desfazer', fazer: () => salvar(i.tipo, i.dados, id) });
   },
   copiar: async b => { try { await navigator.clipboard.writeText(b.form.codigo.value); avisar('Código copiado.'); } catch { avisar('Não consegui copiar.'); } },
   compartilhar: async () => {
@@ -501,7 +498,7 @@ document.addEventListener('submit', async e => {
   if ('nome' in f && !f.nome.trim() || 'titulo' in f && !f.titulo.trim()) { if (erro) erro.textContent = 'Preencha o nome.'; return; }
   if (botao) botao.disabled = true;
   try { await ENVIOS[form.dataset.form](f, form.dataset.id || undefined); if (folha.contains(form)) folha.close(); }
-  catch (x) { if (typeof x !== 'string') console.error(x); if (erro) erro.textContent = typeof x === 'string' ? x : 'Algo deu errado. Tente de novo.'; }
+  catch (x) { if (typeof x !== 'string') console.error(x); if (erro) { erro.textContent = typeof x === 'string' ? x : 'Algo deu errado. Tente de novo.'; erro.scrollIntoView({ block: 'nearest' }); } }
   finally { if (botao) botao.disabled = false; }
 });
 

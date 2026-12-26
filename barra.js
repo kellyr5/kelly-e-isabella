@@ -29,7 +29,7 @@ document.addEventListener('touchstart', e => {
 document.addEventListener('touchend', e => {
   if (!gestoLado) return; const t = e.changedTouches[0], x = t.clientX - gestoLado.x, y = t.clientY - gestoLado.y, rapido = Date.now() - gestoLado.em < 700; gestoLado = null;
   if (!rapido || Math.abs(x) < 60 || Math.abs(x) < Math.abs(y) * 2) return;
-  if (v.aba === 'agenda') andarAgenda(x < 0 ? 1 : -1); else if (x > 0) ACOES.barra();
+  if ($('.agenda')) andarAgenda(x < 0 ? 1 : -1); else if (x > 0) ACOES.barra();
 }, { passive: true });
 // Puxar a gaveta para a esquerda, ou a folha para baixo pelo topo, fecha acompanhando o dedo
 function arrastaFecha(el, eixo, sinal, pode) {

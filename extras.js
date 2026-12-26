@@ -263,6 +263,6 @@ const painelCopia = () => '<p class="sub">Cópia de segurança</p><p class="dica
 /* ---------- partida ---------- */
 const abaPedida = a => { if (a in TELAS && eu && !(NUVEM && !sessao)) irPara(a); };
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.aba) { abaPedida(e.data.aba); sincronizar(); } });
-if (location.hash && location.hash !== '#chat') { abaPedida(location.hash.slice(1)); history.replaceState(null, '', location.pathname); } else desenhar();
+if (location.hash && location.hash !== '#chat') { const a = location.hash.slice(1); addEventListener('DOMContentLoaded', () => abaPedida(a)); history.replaceState(null, '', location.pathname); } else desenhar();
 setInterval(() => { if (v.aba === 'mapa' && !document.hidden) buscarMapa(); }, 15000);
 document.addEventListener('visibilitychange', () => { if (v.aba === 'mapa' && !document.hidden) buscarMapa(); });

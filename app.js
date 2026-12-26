@@ -247,7 +247,8 @@ const totais = l => `<div class="totais"><div>Em aberto<b>${reais(soma(l, false)
 
 const TELAS = {
   documentos() {
-    return `<section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}
+    const perto = docsVencendo(PERTO);
+    return `${perto.length ? `<section class="cartao" id="vencendo">${cab('documentos', perto.some(i => i.dados.vence < hoje()) ? 'Vencidos ou perto de vencer' : 'Perto de vencer')}${perto.map(linhaDoc).join('')}<p class="dica fim">Renovou? Guarde o novo e apague este, ou mude a data no ⋯.</p></section>` : ''}<section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}
       <input class="busca" id="busca" type="search" placeholder="Buscar documento" aria-label="Buscar documento" value="${esc(v.busca)}">
       <div class="chips">${['todos', 'kelly', 'isabella', 'casal'].map(f => `<button data-acao="filtro" data-f="${f}" aria-pressed="${v.filtro === f}">${NOMES[f] || 'Todos'}</button>`).join('')}</div><div id="docs">${listaDocs()}</div></section>`;
   },
@@ -265,7 +266,7 @@ const TELAS = {
 const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function listaDocs() {
   const l = lista('documento').filter(i => (v.filtro === 'todos' || i.dados.quem === v.filtro) && semAcento(i.dados.nome).includes(semAcento(v.busca.trim()))).sort((a, b) => a.dados.nome.localeCompare(b.dados.nome));
-  return l.map(i => `<div class="linha"><button class="marca" data-acao="ver-doc" data-id="${esc(i.id)}"><span class="ico">${ic('arquivo')}</span><span class="corpo">${esc(i.dados.nome)}<small>${NOMES[i.dados.quem] || 'Casal'} · ${i.dados.mime === 'application/pdf' ? 'PDF' : 'Foto'}</small></span></button><button class="ico" data-acao="doc" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`).join('')
+  return l.map(linhaDoc).join('')
     || `<p class="vazio">${lista('documento').length ? 'Nenhum documento encontrado.' : 'Guarde aqui CNH, passaporte, comprovantes…'}</p>`;
 }
 function pintarAbas() {
@@ -383,7 +384,7 @@ function formDoc(id) {
   const d = itens[id]?.dados || { quem: eu };
   abrir(id ? 'Editar documento' : 'Novo documento', `<form data-form="documento" data-id="${esc(id || '')}">
     ${id ? '' : campo('Arquivo (PDF ou foto)', '<input name="arquivo" type="file" accept="application/pdf,image/*" required>')}
-    ${campo('Nome', `<input name="nome" required maxlength="100" placeholder="CNH, passaporte…" value="${esc(d.nome)}">`)}${campoQuem(d.quem)}${rodape(id)}</form>`);
+    ${campo('Nome', `<input name="nome" required maxlength="100" placeholder="CNH, passaporte…" value="${esc(d.nome)}">`)}${campoQuem(d.quem)}${campoValidade(d)}${rodape(id)}</form>`);
 }
 function formCategoria(id) {
   abrir(id ? 'Editar categoria' : 'Nova categoria', `<form data-form="categoria" data-id="${esc(id || '')}">${campo('Nome', `<input name="nome" required maxlength="40" placeholder="Ex.: Compra usual" value="${esc(itens[id]?.dados.nome)}">`)}
@@ -534,13 +535,14 @@ const ENVIOS = {
     salvar('boleto', { nome: f.nome.trim(), valor, vence: f.vence, mensal, parcelas, pagador: f.pagador, quem: f.quem, cat: f.cat, codigo: f.codigo.trim(), pagos, ...extra }, id);
   },
   async documento(f, id) {
-    if (id) return mudar(id, { nome: f.nome.trim(), quem: f.quem });
+    const validade = lerValidade(f);
+    if (id) return mudar(id, { nome: f.nome.trim(), quem: f.quem, ...validade });
     const a = f.arquivo;
     if (a.type !== 'application/pdf' && !a.type.startsWith('image/')) throw 'Escolha um PDF ou uma foto.';
     if (a.size > 20 * 1024 * 1024) throw 'O arquivo passa de 20 MB.';
     const novo = novoId();
     try { await arqGravar(novo, { blob: new Blob([await a.arrayBuffer()], { type: a.type }), pendente: true }); } catch { throw 'Não consegui guardar o arquivo neste aparelho.'; }
-    salvar('documento', { nome: f.nome.trim(), quem: f.quem, mime: a.type }, novo);
+    salvar('documento', { nome: f.nome.trim(), quem: f.quem, mime: a.type, ...validade }, novo);
     navigator.storage?.persist?.();
   },
   categoria(f, id) {

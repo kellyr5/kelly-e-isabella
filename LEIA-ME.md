@@ -96,3 +96,4 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Quando avisar: cada compromisso guarda `lembrar` (minutos antes); quem envia é `nuvem/10-escolher-avisos.sql`, que se roda depois do 9.
 - Claro e escuro: `tema.js` põe `data-tema` na página; as cores do escuro ficam no começo do `style.css`. A escolha (Ajustes > Aparência) vale por aparelho.
 - Aulas: abas Hoje, Semana, Mês, Faltas e Provas. Prova e trabalho (`provas.js`) são compromissos com o campo `prova`; os avisos deles usam `nuvem/11-provas-e-trabalhos.sql`, que se roda depois do 10.
+- Validade dos documentos: `validade.js` guarda `vence` e `lembrar` (dias antes); quem avisa é `nuvem/12-validade-dos-documentos.sql`, que se roda depois do 11.

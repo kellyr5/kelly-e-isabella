@@ -39,6 +39,7 @@ function agendaDe(ini, fim, c = camadasAgora()) { // dia -> itens; os sem horár
       const atrasada = d === hoje() && !t.repete && t.data < d && !t.feitos?.[t.data]; if (!atrasada && !tarefaNoDia(t, d)) continue;
       const dia = atrasada ? t.data : d; l.push({ tipo: 'tarefa', id: i.id, dia, titulo: t.titulo, quem: t.quem, acao: 'tarefa', feito: !!t.feitos?.[dia], sub: atrasada ? `Atrasada, era ${fmt(t.data, { day: '2-digit', month: '2-digit' })}` : 'Tarefa', atrasada, ...(t.hora && !atrasada && { ini: minutos(t.hora), fim: t.fim ? minutos(t.fim) : Math.min(1440, minutos(t.hora) + 30) }) }); }
   }
+  if (c.datas && !naAula()) for (const i of lista('documento')) if (i.dados.vence && c[i.dados.quem]) por(i.dados.vence, { tipo: 'conta', id: i.id, titulo: i.dados.nome, sub: 'Documento vence', quem: i.dados.quem, acao: 'doc', dia: i.dados.vence });
   if (c.contas) for (let m = ini.slice(0, 7); m <= fim.slice(0, 7); m = mesMais(m, 1)) for (const x of boletosDoMes(m)) if (c[x.b.quem]) por(x.vence, { tipo: 'conta', id: x.id, titulo: x.b.nome, sub: `${x.pago ? 'Paga' : 'Vence'} · ${reais(x.valor)}`, quem: x.b.quem, acao: 'conta-ver', dia: x.vence, feito: x.pago });
   for (const l of dias.values()) l.sort((a, b) => (a.ini ?? -1) - (b.ini ?? -1) || (b.fim || 0) - (a.fim || 0));
   return dias;

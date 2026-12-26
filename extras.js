@@ -200,7 +200,7 @@ async function copiaDeTudo(progresso) {
     'METAS\r\n' + (lista('meta').map(i => `- ${i.dados.nome}: ${reais(guardadoMeta(i))} de ${reais(i.dados.alvo)} (${NOMES[i.dados.quem]})`).join('\r\n') || '(vazio)'),
     'INVESTIMENTOS\r\n' + (lista('investimento').map(i => `- ${i.dados.nome}, ${i.dados.onde}: ${reais(valorAgora(i))} (${NOMES[i.dados.quem]})`).join('\r\n') || '(vazio)'),
     'MERCADO\r\n' + por('compra', c => `${c.comprado ? '[x]' : '[ ]'} ${c.nome}${c.qtd ? ' (' + c.qtd + ')' : ''}${itens[c.cat]?.dados.nome ? `, ${itens[c.cat].dados.nome}` : ''}${c.por in NOMES ? `, colocado por ${NOMES[c.por]}` : ''}`, 'criado'),
-    'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
+    'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})${d.vence ? ', vence em ' + dia(d.vence) : ''}`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
   arquivos.push(['dados.json', txt(JSON.stringify(Object.values(itens).filter(i => !i.apagado).map(({ id, tipo, dados }) => ({ id, tipo, dados })), null, 1))]);
   if (NUVEM) { progresso('Conversa…'); try {
     const { texto, anexos } = await todaConversa(); arquivos.push(['conversa.txt', txt(texto)]); let total = 0, fora = 0;

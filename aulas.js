@@ -2,7 +2,7 @@
 /* Aulas: o dia, a semana, as faltas e as provas de cada uma, e o horário das duas juntas. Usa as funções do app.js. */
 Object.assign(DESENHOS, { aulas: '<path d="M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.500 2.200 5.500 2.200s4-.700 5.500-2.200v-4.500M21.500 9.500V15"/>' });
 ABAS.aulas = 'Aulas';
-const MINIMO = 75, DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'], ABRE = 7 * 60, FECHA = 23 * 60;
+const MINIMO = 75, MIN_AULA = 50, DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'], ABRE = 7 * 60, FECHA = 23 * 60;
 Object.assign(v, { aulasDe: null, aulaVisao: ler('aulaVisao', 'dia') });
 const deQuem = () => v.aulasDe || eu;
 const minutos = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
@@ -14,7 +14,7 @@ const REPETE = { 1: 'Toda semana', 2: 'A cada 2 semanas', 3: 'A cada 3 semanas',
 const temNoDia = (a, d) => a.cada === 0 ? a.datas.includes(d) : data(d).getDay() === a.dia && (!(a.cada > 1) || d >= a.desde && difDias(a.desde, d) % (7 * a.cada) === 0);
 const aulasNoDia = (q, d) => aulasDe(q).filter(i => temNoDia(i.dados, d)).sort((a, b) => a.dados.ini.localeCompare(b.dados.ini));
 const textoRepete = a => a.cada === 0 ? a.datas.map(d => fmt(d, { day: '2-digit', month: '2-digit' })).slice(0, 4).join(', ') + (a.datas.length > 4 ? ` e mais ${a.datas.length - 4}` : '') : a.cada > 1 ? REPETE[a.cada].toLowerCase() : '';
-// Carga horária: é da matéria, guardada em todas as aulas dela. Cada aula conta como 1 hora
+// Carga horária: é da matéria, guardada em todas as aulas dela. Cada aula conta como 50 minutos dela
 const cargaDe = (q, nome) => aulasDe(q).find(i => i.dados.nome === nome && i.dados.carga)?.dados.carga || 0;
 const porCarga = (q, nome, c) => aulasDe(q).filter(i => i.dados.nome === nome && (i.dados.carga || 0) !== c).forEach(i => mudar(i.id, { carga: c }));
 const semestre = q => { const i = itens['semestre-' + q]; return i && !i.apagado && i.dados.inicio ? i.dados : null; };
@@ -46,8 +46,8 @@ function frequencia(q, nome) {
     r.dadas += n; if (e === 'sim') r.foi += n; else r.faltas += n;
   }
   r.pct = r.dadas ? Math.floor(r.foi / r.dadas * 1000) / 10 : null;
-  const c = cargaDe(q, nome); if (c) { r.carga = c; r.total = c; r.limite = Math.floor(c * (100 - MINIMO) / 100); }
-  if (s.fim || c) r.restam = Math.floor(r.total * (100 - MINIMO) / 100) - r.faltas;   // quantas faltas ainda cabem
+  const c = cargaDe(q, nome); if (c) { r.carga = c; r.total = Math.floor(c * 60 / MIN_AULA); r.limite = Math.floor(c * 60 * (100 - MINIMO) / (100 * MIN_AULA)); }
+  if (s.fim || c) r.restam = (c ? r.limite : Math.floor(r.total * (100 - MINIMO) / 100)) - r.faltas;   // quantas faltas ainda cabem
   return r;
 }
 const aulas = n => `${n} aula${n === 1 ? '' : 's'}`;
@@ -67,7 +67,7 @@ function resumoFreq(q, n, titulo) {
   const r = frequencia(q, n), [tipo, texto] = recadoFreq(r), falta = r.pct === null ? null : Math.round((100 - r.pct) * 10) / 10;
   return `<span class="resumo ${tipo}">${titulo ? `<span class="freq-topo"><i class="ponto ${cor(q, n)}"></i><b>${esc(n)}</b></span>` : ''}
     <span class="freq-pct"><span class="foi"><strong>${porcento(r.pct)}</strong> presença<small>${aulas(r.foi)}</small></span><span class="faltou"><strong>${porcento(falta)}</strong> falta<small>${aulas(r.faltas)}</small></span></span>
-    <span class="barra-freq ${r.dadas ? 'tem' : ''}"><i style="width:${r.pct ?? 0}%"></i></span><small class="recado">${texto}</small>${r.carga ? `<small class="recado carga">Carga de ${r.carga} h: o limite é ${r.limite} ${r.limite === 1 ? 'falta' : 'faltas'}.</small>` : ''}</span>`;
+    <span class="barra-freq ${r.dadas ? 'tem' : ''}"><i style="width:${r.pct ?? 0}%"></i></span><small class="recado">${texto}</small>${r.carga ? `<small class="recado carga">Carga de ${r.carga} h: pode faltar até ${aulas(r.limite)} no total.</small>` : ''}</span>`;
 }
 function cartaoFreq(q) {
   const s = semestre(q), risco = n => { const f = frequencia(q, n); return ({ ruim: 0, alerta: 1000 }[recadoFreq(f)[0]] ?? 2000) + (f.restam ?? 999); }, m = materias(q).map(n => ({ n, r: risco(n) })).sort((a, b) => a.r - b.r).map(x => x.n);
@@ -105,7 +105,7 @@ function formAula(id, novo, volta) {
     <div class="campo" data-se="0" ${cada === 0 ? '' : 'hidden'}>Dias de aula<input type="hidden" name="datas" value="${esc(JSON.stringify(a.datas || []))}"><div id="datas">${listaDatas(a.datas || [])}</div><div class="dupla"><input name="dataNova" type="date" aria-label="Dia de aula"><button type="button" class="botao leve" data-acao="data-mais">Adicionar dia</button></div></div>
     <div class="dupla">${campo('Começa', `<input name="ini" type="time" required value="${esc(a.ini)}">`)}${campo('Termina', `<input name="fim" type="time" required value="${esc(a.fim)}">`)}</div>
     ${campo('Vale quantas aulas? (opcional)', `<input name="n" type="number" inputmode="numeric" min="1" max="10" placeholder="Calculo pela duração" value="${esc(a.n)}">`)}
-    ${campo('Carga horária da matéria, em horas (opcional)', `<input name="carga" type="number" inputmode="numeric" min="1" max="500" placeholder="Ex.: 64" value="${carga || ''}">`)}<p class="dica">O limite de faltas é 25% dela. Cada aula conta como 1 hora.</p>
+    ${campo('Carga horária da matéria, em horas (opcional)', `<input name="carga" type="number" inputmode="numeric" min="1" max="500" placeholder="Ex.: 64" value="${carga || ''}">`)}<p class="dica">O limite de faltas é 25% dela. Cada aula conta como 50 minutos.</p>
     ${rodape(id, `<button type="button" class="botao perigo" data-acao="aula-apagar" data-id="${esc(id)}">Apagar esta aula</button>`)}</form>`);
 }
 const listaDatas = l => l.map(d => `<div class="linha"><span class="corpo">${maiuscula(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</span><button type="button" class="ico" data-acao="data-tira" data-dia="${d}" aria-label="Tirar ${fmt(d, { day: 'numeric', month: 'long' })}">✕</button></div>`).join('') || '<p class="dica">Nenhum dia ainda.</p>';
@@ -169,7 +169,7 @@ TELAS.aulas = () => {
 };
 ENVIOS.carga = (f, q) => { porCarga(q, f.nome, +f.carga || 0); verMateria(f.nome, q); };
 Object.assign(ACOES, {
-  carga: b => abrir('Carga horária', `<form data-form="carga" data-id="${b.dataset.q}"><input type="hidden" name="nome" value="${esc(b.dataset.nome)}">${campo(`${esc(b.dataset.nome)}, em horas`, `<input name="carga" type="number" inputmode="numeric" min="1" max="500" placeholder="Ex.: 64" value="${cargaDe(b.dataset.q, b.dataset.nome) || ''}">`)}<p class="dica fim">O limite de faltas é 25% dela. Cada aula conta como 1 hora. Em branco, o app conta pelas aulas do semestre.</p>${rodape()}</form>`),
+  carga: b => abrir('Carga horária', `<form data-form="carga" data-id="${b.dataset.q}"><input type="hidden" name="nome" value="${esc(b.dataset.nome)}">${campo(`${esc(b.dataset.nome)}, em horas`, `<input name="carga" type="number" inputmode="numeric" min="1" max="500" placeholder="Ex.: 64" value="${cargaDe(b.dataset.q, b.dataset.nome) || ''}">`)}<p class="dica fim">O limite de faltas é 25% dela. Cada aula conta como 50 minutos. Em branco, o app conta pelas aulas do semestre.</p>${rodape()}</form>`),
   'data-mais': () => trocaDatas((l, f) => { if (!f.dataNova.value) { f.dataNova.focus(); return l; } const r = juntaData(l, f.dataNova.value); f.dataNova.value = ''; return r; }), 'data-tira': b => trocaDatas(l => l.filter(d => d !== b.dataset.dia)),
   'aulas-ver': b => { v.aulasDe = b.dataset.q; desenhar(); scrollTo(0, 0); }, 'nova-aula': () => formAula(), horario: b => verHorario(b.dataset.q), 'horario-aula': b => formAula(b.dataset.id, { quem: b.dataset.q }, b.dataset.q), 'horario-semestre': b => { v.aulasDe = b.dataset.q; formSemestre(); }, aula: b => formAula(b.dataset.id), semestre: () => formSemestre(), 'folga-ver': b => { v.aulasDe = b.dataset.id; formSemestre(); },
   'folga-mais': () => trocaFolgas((l, f) => { if (!f.folgaD.value) { f.folgaD.focus(); return l; } const r = juntaFolga(l, f.folgaD.value, f.folgaN.value); f.folgaD.value = f.folgaN.value = ''; return r; }), 'folga-tira': b => trocaFolgas(l => l.filter(x => x.d !== b.dataset.dia)), materia: b => verMateria(b.dataset.nome, b.dataset.q),

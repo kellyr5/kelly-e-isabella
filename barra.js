@@ -2,7 +2,7 @@
 /* Barra lateral e movimentos. Em telas largas a barra fica fixa e encolhe; no celular é uma gaveta. */
 const barra = $('#barra'), telaLarga = matchMedia('(min-width:760px)'), calmo = matchMedia('(prefers-reduced-motion:reduce)');
 document.body.classList.toggle('barra-curta', !!ler('barraCurta', false));
-ACOES.barra = () => { if (!telaLarga.matches && !barra.open) barra.showModal(); };
+ACOES.barra = () => { if (!telaLarga.matches && !barra.open) { barra.showModal(); acertar(); } };
 ACOES.recolher = () => { if (telaLarga.matches) gravar('barraCurta', document.body.classList.toggle('barra-curta')); };   // no celular o toque já fecha a gaveta
 barra.addEventListener('click', e => { if (barra.open && (e.target === barra || e.target.closest('button'))) barra.close(); });
 telaLarga.addEventListener('change', () => barra.close());
@@ -24,6 +24,7 @@ let gestoLado = null;
 document.addEventListener('touchstart', e => {
   const t = e.touches[0]; gestoLado = null;
   if (e.touches.length > 1 || folha.open || barra.open || ['chat', 'mapa'].includes(v.aba) || document.body.classList.contains('sem-abas') || e.target.closest('input,select,textarea,.desliza,.cats,.carrossel,.sub-abas,#ligacao')) return;
+  if (t.clientX < 24 || t.clientX > innerWidth - 24) return;   // a borda é do gesto de voltar do celular
   gestoLado = { x: t.clientX, y: t.clientY, em: Date.now() };
 }, { passive: true });
 document.addEventListener('touchend', e => {

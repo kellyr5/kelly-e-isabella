@@ -87,3 +87,6 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 
 - Cores: azul Kelly, vermelho Isabella, roxo casal, verde livre em comum. Presença só muda a cor na aba de cada uma; falta é laranja.
 - Na agenda, quando as duas têm horário no dia, Kelly fica à esquerda e Isabella à direita.
+
+- Voltar do celular: cada tela, menu, folha, seleção ou ligação aberta vale um passo no histórico (`niveis()` em `app.js`).
+- Avisos de presença e tarefas: `nuvem/9-avisos-do-dia.sql`. A escolha de cada uma fica no item `avisos-kelly` ou `avisos-isabella`.

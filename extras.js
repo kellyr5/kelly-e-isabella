@@ -120,7 +120,10 @@ ENVIOS.lugar = async (f, id) => {
   salvar('lugar', { nome: f.nome.trim(), raio: +f.raio, lat: p.lat, lon: p.lon }, id);
 };
 function linkOwnTracks(senha, modo) {
-  let t = JSON.stringify({ _type: 'configuration', mode: 3, url: `${FUNCAO}/local`, auth: true, username: eu, password: senha, deviceId: 'celular', tid: eu === 'kelly' ? 'KE' : 'IS', monitoring: modo });
+  let t = JSON.stringify({ _type: 'configuration', mode: 3, url: `${FUNCAO}/local`, auth: true, username: eu, password: senha, deviceId: 'celular', tid: eu === 'kelly' ? 'KE' : 'IS',
+    // Android: usa Wi-Fi e antenas em vez de GPS ligado; no máximo uma leitura a cada poucos minutos
+    ...(ehIphone ? { monitoring: modo, locatorInterval: 300, locatorDisplacement: 100 }
+      : { monitoring: 1, locatorInterval: modo === 2 ? 120 : 300, locatorDisplacement: modo === 2 ? 100 : 200, pegLocatorFastestIntervalToInterval: true, ping: 60 }) });
   while (t.length % 3) t += ' ';   // evita "=" no fim do código
   return `owntracks:///config?inline=${encodeURIComponent(btoa(t))}`;
 }
@@ -128,7 +131,7 @@ function telaRastreio() {
   abrir('Localização o tempo todo', `<p class="dica">Só você liga e desliga a sua. ${NOMES[eu === 'kelly' ? 'isabella' : 'kelly']} vê sua última posição no mapa; o app não guarda histórico.</p>
     <p class="sub">1. Instale o OwnTracks (grátis)</p><a class="botao leve" target="_blank" rel="noopener" href="${ehIphone ? 'https://apps.apple.com/app/owntracks/id692424691' : 'https://play.google.com/store/apps/details?id=org.owntracks.android'}">Abrir na loja</a>
     <p class="sub">2. Escolha como atualizar</p><div class="seg"><label><input type="radio" name="modo" value="1" checked><span>Econômico</span></label><label><input type="radio" name="modo" value="2"><span>Frequente</span></label></div>
-    <p class="dica">Econômico atualiza quando você se desloca uns 500 m. Frequente acompanha de perto, mas gasta bem mais bateria.</p>
+    <p class="dica">${ehIphone ? 'Econômico atualiza quando você se desloca uns 500 m. Frequente acompanha de perto, mas gasta bem mais bateria.' : 'Econômico confere a cada 5 minutos, se você andou uns 200 m. Frequente, a cada 2 minutos e 100 m. Nenhum dos dois deixa o GPS ligado direto.'}</p>
     <p class="sub">3. Conecte</p><div id="conectar"><button class="botao" data-acao="rastreio-gerar">Gerar minha conexão</button></div><p class="erro" role="alert"></p>
     <p class="sub">4. Permita</p><p class="dica">${ehIphone ? 'Em Ajustes > OwnTracks > Localização, escolha “Sempre” e ligue a “Localização precisa”. Não feche o OwnTracks deslizando para cima.' : 'Na localização, escolha “Permitir o tempo todo”. Na bateria, deixe o OwnTracks “Sem restrições”.'}</p>`);
 }
@@ -136,6 +139,11 @@ function telaRastreio() {
 /* ---------- notificações ---------- */
 const podeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 let avisosAqui = false;
+const meusAvisos = () => ({ outra: true, presenca: true, tarefas: true, ...(itens['avisos-' + eu]?.dados) });
+document.addEventListener('change', e => {
+  if (e.target.name === 'aviso') { salvar('avisos', { ...meusAvisos(), [e.target.value]: e.target.checked }, 'avisos-' + eu); avisar('Salvo.'); }
+  if (e.target.id === 'liberei') $('#abrir-ot').hidden = !e.target.checked;
+});
 async function verAvisos() { try { avisosAqui = podeAvisar() && Notification.permission === 'granted' && !!(await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()); } catch { avisosAqui = false; } }
 verAvisos();
 function painelAvisos() {
@@ -143,7 +151,8 @@ function painelAvisos() {
   const b = !podeAvisar() ? `<p class="dica">${ehIphone ? 'No iPhone, instale o app na Tela de Início e abra pelo ícone (iOS 16.4 ou mais novo).' : 'Este navegador não aceita notificações.'}</p>`
     : avisosAqui ? '<p class="dica">Ligadas neste celular.</p><button class="botao leve" data-acao="avisos-teste">Enviar um teste</button><button class="botao leve" data-acao="avisos-off">Desligar neste celular</button>'
       : '<p class="dica">Compromissos, contas, novidades da outra e chegada nos lugares.</p><button class="botao" data-acao="avisos-on">Ligar notificações</button>';
-  return `<p class="sub">Notificações</p>${b}`;
+  const p = meusAvisos(), outra = NOMES[eu === 'kelly' ? 'isabella' : 'kelly'];
+  return `<p class="sub">Notificações</p>${b}<p class="sub">O que você quer receber</p>${[['outra', `Compromissos de ${outra}`, 'Quando for marcado e 1 hora antes. Os do casal sempre avisam.'], ['presenca', 'Presença nas aulas', 'No fim do dia, só se faltou marcar alguma.'], ['tarefas', 'Tarefas', 'De manhã, a lista do dia; com horário, 15 minutos antes.']].map(([k, n, d]) => `<label class="opcao"><input type="checkbox" name="aviso" value="${k}" ${p[k] ? 'checked' : ''}><span>${n}<small>${d}</small></span></label>`).join('')}<p class="dica">Vale para todos os seus aparelhos. ${outra} escolhe no outro celular.</p>`;
 }
 async function desligarAvisos() {
   const s = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
@@ -213,9 +222,10 @@ Object.assign(ACOES, {
     b.disabled = true;
     try {
       const modo = +$('input[name=modo]:checked', folha).value, senha = await rpc('rastreio_ligar');
-      if ($('#conectar')) $('#conectar').innerHTML = `<p class="dica">O OwnTracks vem com a configuração por link bloqueada. Libere uma vez:</p>
-        <ol class="passos"><li>Abra o OwnTracks e aceite as permissões.</li><li>${ehIphone ? 'Toque no (i) no canto, entre em <b>Settings</b> e, perto do fim da lista, em <b>Remote Control</b>.' : 'No menu ☰, entre em <b>Preferences</b> (Preferências) e depois em <b>Remote Control</b>.'}</li><li>Ligue <b>Allow external configuration</b> e confirme.</li><li>Volte aqui e toque no botão abaixo.</li></ol>
-        <a class="botao" href="${esc(linkOwnTracks(senha, modo))}">Abrir no OwnTracks</a><p class="dica">Confirme a importação e toque em enviar a localização dentro dele. Depois, desligue de novo o <b>Allow external configuration</b>.</p>
+      if ($('#conectar')) $('#conectar').innerHTML = `<p class="dica">O OwnTracks vem com a configuração por link bloqueada. Libere antes, senão aparece <b>“External configuration loading is disabled”</b>:</p>
+        <ol class="passos"><li>Abra o OwnTracks e aceite as permissões.</li><li>${ehIphone ? 'Toque no (i) no canto, entre em <b>Settings</b> e, perto do fim da lista, em <b>Remote Control</b>.' : 'No menu ☰, entre em <b>Preferências</b> e depois em <b>Remote Control</b> (fica em inglês).'}</li><li>Ligue <b>Allow external configuration</b> (também em inglês) e confirme.</li><li>Volte aqui e marque abaixo.</li></ol>
+        <label class="opcao"><input type="checkbox" id="liberei"><span>Já liguei o Allow external configuration</span></label>
+        <a class="botao" id="abrir-ot" hidden href="${esc(linkOwnTracks(senha, modo))}">Abrir no OwnTracks</a><p class="dica">Confirme a importação e toque em enviar a localização dentro dele. Depois, desligue de novo o <b>Allow external configuration</b>.</p>
         <details><summary>Não abriu? Configure à mão</summary><p class="dica">No OwnTracks, em ${ehIphone ? 'Settings' : 'Preferences > Connection (Ligação)'}, escolha o modo <b>HTTP</b>${ehIphone ? ', ligue <b>Authentication</b>' : ''} e cole:</p>
         ${[['Endereço (URL)', `${FUNCAO}/local`], ['Usuário (Username)', eu], ['Senha (Password)', senha]].map(([n, t]) => `<button class="botao leve" data-acao="copiar-texto" data-t="${esc(t)}">Copiar ${n}</button>`).join('')}</details>`;
       buscarMapa();

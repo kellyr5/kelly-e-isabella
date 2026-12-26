@@ -281,9 +281,9 @@ function pintarSelecao() {
   if (!n) return; const naNuvem = new Set(conversa.map(m => m.id));
   $('#sel-n').textContent = n === 1 ? '1 selecionada' : `${n} selecionadas`; $('#sel-responder').hidden = n > 1; $('#sel-copiar').hidden = !l.some(m => m.texto); $('#sel-apagar').hidden = !l.every(m => m.de === eu && naNuvem.has(m.id));
 }
-function marcar(id) { if (!selecionadas.delete(id)) selecionadas.add(id); navigator.vibrate?.(15); pintarSelecao(); }
-function desmarcar() { const havia = selecionadas.size > 0; selecionadas.clear(); pintarSelecao(); return havia; }
-desfazerNoChat = desmarcar;
+function marcar(id) { if (!selecionadas.delete(id)) selecionadas.add(id); navigator.vibrate?.(15); pintarSelecao(); acertar(); }
+function desmarcar() { const havia = selecionadas.size > 0; selecionadas.clear(); pintarSelecao(); acertar(); return havia; }
+desfazerNoChat = desmarcar; marcandoNoChat = () => v.aba === 'chat' && selecionadas.size > 0;
 async function apagarMsgs(ids) {
   if (!confirm(ids.length > 1 ? `Apagar ${ids.length} mensagens para as duas?` : 'Apagar esta mensagem para as duas?')) return;
   try {
@@ -332,7 +332,7 @@ async function usarFundo() {
 async function trocarFundo(blob) { if (fundoUrl) URL.revokeObjectURL(fundoUrl); fundoUrl = null; if (blob) await arqGravar('fundo-chat', { blob }); else await arqApagar('fundo-chat'); await usarFundo(); folha.close(); }
 
 Object.assign(ACOES, {
-  chat: () => irPara('chat'), 'sair-chat': () => irPara(v.antesDoChat || 'inicio'),
+  chat: () => irPara('chat'), 'sair-chat': () => irPara(trilha.at(-1) || 'inicio'),
   'mais-msgs': async () => {
     try {
       const l = (await (await nuvem(`/rest/v1/mensagens?${colunas()}&em=lt.${encodeURIComponent(conversa[0].em)}&order=em.desc,id.desc&limit=${PAGINA}`)).json()).reverse();

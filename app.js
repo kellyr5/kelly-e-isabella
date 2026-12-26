@@ -271,25 +271,35 @@ let desenhar = function () {   // o extras.js acrescenta o mapa
   if (rolagem && $('#desliza')) $('#desliza').scrollLeft = rolagem;
   pintarAbas();
 };
-// Gesto de voltar do celular: o chat e a chamada aberta têm, cada um, uma entrada no histórico.
-// acertar() deixa o histórico igual ao que está na tela; o voltar do navegador só termina depois, no popstate.
-let desfazerNoChat = () => false;   // o chat usa para desmarcar as mensagens antes de sair
-let recuando = false, chamadaAberta = () => false, minimizarChamada = () => {};
-function recuar() { recuando = true; setTimeout(() => { recuando = false; }, 1000); history.back(); }
-function acertar() {
-  if (recuando) return;
-  const st = history.state, quer = chamadaAberta() ? 'lig' : v.aba === 'chat' ? 'chat' : '';
-  if (quer ? st?.[quer] : !st) return;
-  if (quer === 'lig' || (quer && !st)) history.pushState({ [quer]: 1 }, ''); else recuar();
+// Voltar do celular (deslizar pela borda, botão ou seta), igual em Android e iPhone: cada coisa aberta por cima
+// do Início vale um passo no histórico, e voltar fecha só a última. No Início, sem nada aberto, sai do app.
+let desfazerNoChat = () => false, marcandoNoChat = () => false;
+let chamadaAberta = () => false, minimizarChamada = () => {};
+let recuando = 0, acerto = 0;
+const trilha = [];   // telas por onde passou até chegar na atual
+function niveis() { // do mais fundo para o que está na frente
+  return [...trilha.map(a => () => irPara(a)), ...(marcandoNoChat() ? [desfazerNoChat] : []), ...(chamadaAberta() ? [minimizarChamada] : []),
+    ...($('#barra').open ? [() => $('#barra').close()] : []), ...(folha.open ? [() => folha.close()] : [])];
 }
+const passo = () => history.state?.n || 0;
+function acertar() { clearTimeout(acerto); acerto = setTimeout(acertarJa, 0); }   // junta mudanças do mesmo toque: fechar o menu e trocar de tela
+function acertarJa() {
+  if (recuando) return;
+  const n = passo(), quer = niveis().length;
+  if (quer < n) { recuando = setTimeout(() => { recuando = 0; acertar(); }, 1000); history.go(quer - n); }
+  else if (quer > n && navigator.userActivation?.hasBeenActive !== false) for (let k = n + 1; k <= quer; k++) history.pushState({ n: k }, '');   // antes do primeiro toque o Android ignoraria o passo
+}
+for (const e of ['click', 'keyup']) document.addEventListener(e, () => { if (niveis().length !== passo()) acertar(); });
 addEventListener('popstate', () => {
-  if (recuando) recuando = false;
-  else if (chamadaAberta()) minimizarChamada();
-  else if (v.aba === 'chat' && !desfazerNoChat()) irPara(v.antesDoChat || 'inicio');
+  if (recuando) { clearTimeout(recuando); recuando = 0; return acertar(); }
+  for (let l = niveis(), k = l.length; k > passo(); k--) l[k - 1]();
   acertar();
 });
 if (history.state) history.replaceState(null, '');
-function irPara(aba) { if (aba === 'chat' && v.aba !== 'chat') v.antesDoChat = v.aba; v.aba = aba; acertar(); if (aba === 'mapa') pessoas = null; desenhar(); scrollTo(0, 0); }
+function irPara(aba) {
+  if (aba !== v.aba) { const k = aba === 'inicio' ? 0 : trilha.indexOf(aba); if (k >= 0) trilha.length = k; else trilha.push(v.aba); }
+  v.aba = aba; acertar(); if (aba === 'mapa') pessoas = null; desenhar(); scrollTo(0, 0);
+}
 
 /* ---------- formulários ---------- */
 const folha = $('#folha');
@@ -297,9 +307,10 @@ let urlAberta = null;
 function abrir(titulo, html) {
   soltarUrl();
   folha.innerHTML = `<div class="folha"><div class="cab"><h2>${titulo}</h2><button class="ico" data-acao="fechar" aria-label="Fechar">${ic('fechar')}</button></div>${html}</div>`;
-  if (!folha.open) folha.showModal();
+  if (!folha.open) { folha.showModal(); acertar(); }
 }
 function soltarUrl() { if (urlAberta) { URL.revokeObjectURL(urlAberta); urlAberta = null; } }
+folha.addEventListener('close', acertar); $('#barra').addEventListener('close', acertar);
 folha.addEventListener('close', () => { if (!folha.open) setTimeout(() => { if (folha.open) return; folha.innerHTML = ''; soltarUrl(); }, 260); }); // o evento pode chegar depois de já ter reaberto
 folha.addEventListener('click', e => { if (e.target === folha) folha.close(); });
 const campo = (r, html) => `<label class="campo">${r}${html}</label>`;

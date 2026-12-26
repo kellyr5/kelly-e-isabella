@@ -152,7 +152,7 @@ function painelAvisos() {
     : avisosAqui ? '<p class="dica">Ligadas neste celular.</p><button class="botao leve" data-acao="avisos-teste">Enviar um teste</button><button class="botao leve" data-acao="avisos-off">Desligar neste celular</button>'
       : '<p class="dica">Compromissos, contas, novidades da outra e chegada nos lugares.</p><button class="botao" data-acao="avisos-on">Ligar notificações</button>';
   const p = meusAvisos(), outra = NOMES[eu === 'kelly' ? 'isabella' : 'kelly'];
-  return `<p class="sub">Notificações</p>${b}<p class="sub">O que você quer receber</p>${[['outra', `Compromissos de ${outra}`, 'Quando for marcado e 1 hora antes. Os do casal sempre avisam.'], ['presenca', 'Presença nas aulas', 'No fim do dia, só se faltou marcar alguma.'], ['tarefas', 'Tarefas', 'De manhã, a lista do dia; com horário, 15 minutos antes.']].map(([k, n, d]) => `<label class="opcao"><input type="checkbox" name="aviso" value="${k}" ${p[k] ? 'checked' : ''}><span>${n}<small>${d}</small></span></label>`).join('')}<p class="dica">Vale para todos os seus aparelhos. ${outra} escolhe no outro celular.</p>`;
+  return `${b}<p class="sub">O que você quer receber</p>${[['outra', `Compromissos de ${outra}`, 'Quando for marcado e 1 hora antes. Os do casal sempre avisam.'], ['presenca', 'Presença nas aulas', 'No fim do dia, só se faltou marcar alguma.'], ['tarefas', 'Tarefas', 'De manhã, a lista do dia; com horário, 15 minutos antes.']].map(([k, n, d]) => `<label class="opcao"><input type="checkbox" name="aviso" value="${k}" ${p[k] ? 'checked' : ''}><span>${n}<small>${d}</small></span></label>`).join('')}<p class="dica fim">Vale para todos os seus aparelhos. ${outra} escolhe no outro celular.</p>`;
 }
 async function desligarAvisos() {
   const s = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
@@ -272,7 +272,7 @@ Object.assign(ACOES, {
     const a = document.createElement('a'), u = URL.createObjectURL(copiaPronta); a.href = u; a.download = copiaPronta.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
   },
 });
-const painelCopia = () => '<p class="sub">Cópia de segurança</p><p class="dica">Um arquivo com tudo, inclusive os documentos. Ele não tem senha: guarde em lugar seguro.</p><div><button class="botao leve" data-acao="copia">Baixar cópia de tudo</button></div>';
+const painelCopia = () => '<p class="dica">Um arquivo com tudo, inclusive os documentos. Ele não tem senha: guarde em lugar seguro.</p><div><button class="botao leve" data-acao="copia">Baixar cópia de tudo</button></div>';
 
 /* ---------- partida ---------- */
 const abaPedida = a => { if (a in TELAS && eu && !(NUVEM && !sessao)) irPara(a); };

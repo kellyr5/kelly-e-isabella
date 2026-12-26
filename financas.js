@@ -82,21 +82,41 @@ const navMes = () => `<div class="nav"><button data-acao="mes" data-n="-1" aria-
 const quadros = l => `<div class="totais quadros">${l.map(([n, x]) => `<div>${n}<b>${reais(x)}</b></div>`).join('')}</div>`;
 const barraMeta = (n, max, ruim) => `<span class="barra-meta ${ruim ? 'ruim' : ''}"><i style="width:${Math.min(100, Math.max(0, n / (max || 1) * 100))}%"></i></span>`;
 function cartaoAcerto() {
-  const s = acertoDoMes(v.mes), pk = Math.round(parteKelly(v.mes) * 1000) / 10, modo = regraDe(v.mes).modo, abertos = acertosAbertos(v.mes), so = modo === 'renda' && !renda('kelly', v.mes) !== !renda('isabella', v.mes), de = s > 0 ? 'isabella' : 'kelly', para = s > 0 ? 'kelly' : 'isabella', feitos = lista('acerto').filter(i => i.dados.mes === v.mes);
+  const s = acertoDoMes(v.mes), pk = Math.round(parteKelly(v.mes) * 1000) / 10, modo = regraDe(v.mes).modo, abertos = acertosAbertos(v.mes), so = modo === 'renda' && !renda('kelly', v.mes) !== !renda('isabella', v.mes), de = s > 0 ? 'isabella' : 'kelly', para = s > 0 ? 'kelly' : 'isabella', feitos = lista('acerto').filter(i => i.dados.mes === v.mes), pagas = p => pagoPor(saidasDoMes(v.mes).filter(x => x.quem === 'casal' && x.pago), p);
   return `<section class="cartao">${cab('financas', 'Acerto entre vocês')}<p class="acerto">${s ? `${NOMES[de]} passa <b>${reais(Math.abs(s))}</b> para ${NOMES[para]}` : 'Tudo certo neste mês'}</p>
-    <p class="dica">${modo === 'renda' ? 'Divisão proporcional ao que cada uma ganha' : modo === 'livre' ? 'Divisão escolhida por vocês' : 'Divisão meio a meio'}: Kelly ${pctTxt(pk)}, Isabella ${pctTxt(100 - pk)}. Conta o que já foi pago no mês.</p>${so ? `<p class="erro">Só ${renda('kelly', v.mes) ? 'Kelly' : 'Isabella'} tem entrada neste mês, por isso fica com 100%. Coloque a entrada da outra.</p>` : ''}
-    ${s ? `<button class="botao" data-acao="acertar-mes">Já acertamos</button>` : ''}${feitos.map(i => `<div class="linha"><span class="corpo">${NOMES[i.dados.de]} passou para ${NOMES[i.dados.de === 'kelly' ? 'isabella' : 'kelly']}<small>${fmt(i.dados.data, { day: '2-digit', month: '2-digit' })}</small></span><b class="valor">${reais(i.dados.valor)}</b><button class="ico" data-acao="apagar" data-id="${esc(i.id)}" aria-label="Apagar este acerto">${ic('fechar')}</button></div>`).join('')}
+    ${so ? `<p class="erro">Só ${renda('kelly', v.mes) ? 'Kelly' : 'Isabella'} tem entrada neste mês, por isso fica com 100%. Coloque a entrada da outra.</p>` : ''}${s ? `<button class="botao" data-acao="acertar-mes">Já acertamos</button>` : ''}
     ${abertos.length ? `<p class="sub">Ficou de meses anteriores</p>${abertos.map(x => `<button class="linha" data-acao="fin-mes" data-m="${x.m}"><span class="corpo">${mesAno(x.m + '-01')}<small>${x.s > 0 ? 'Isabella passa para Kelly' : 'Kelly passa para Isabella'}</small></span><span class="valor">${reais(Math.abs(x.s))}</span></button>`).join('')}` : ''}
-    <button class="link" data-acao="divisao">Mudar a divisão</button></section>`;
+    <details><summary>Como é a conta</summary><p class="dica">${modo === 'renda' ? 'Divisão proporcional ao que cada uma ganha' : modo === 'livre' ? 'Divisão escolhida por vocês' : 'Divisão meio a meio'}: Kelly ${pctTxt(pk)}, Isabella ${pctTxt(100 - pk)}. Conta o que já foi pago no mês.</p>
+    ${quadros([['Kelly pagou', pagas('kelly')], ['Isabella pagou', pagas('isabella')]])}${feitos.map(i => `<div class="linha"><span class="corpo">${NOMES[i.dados.de]} passou para ${NOMES[i.dados.de === 'kelly' ? 'isabella' : 'kelly']}<small>${fmt(i.dados.data, { day: '2-digit', month: '2-digit' })}</small></span><b class="valor">${reais(i.dados.valor)}</b><button class="ico" data-acao="apagar" data-id="${esc(i.id)}" aria-label="Apagar este acerto">${ic('fechar')}</button></div>`).join('')}
+    <button class="botao leve" data-acao="divisao">Mudar a divisão</button></details></section>`;
 }
+/* O mês numa faixa, como o dia no Início: cada ponto é uma conta no dia do vencimento */
+function faixaDoMes(q, contas) {
+  const l = gastosDe(q, v.mes), total = somaV(l), aberto = somaV(l.filter(x => !x.pago)), e = renda(q, v.mes), g = guardado(q, v.mes), resta = e - total - g, casal = q === 'casal';
+  const [rotulo, valor, frase] = casal ? [aberto ? 'Falta pagar' : total ? 'Tudo pago' : 'Contas do casal', aberto || total, total ? `${reais(total - aberto)} já pagos, de ${reais(total)} no mês` : 'Nenhuma conta ou gasto neste mês']
+    : e ? [resta < 0 ? 'Vai faltar' : 'Sobra no mês', Math.abs(resta), `Entram ${reais(e)}, saem ${reais(total)}${g ? ` e ${reais(Math.abs(g))} ${g > 0 ? 'vão para guardar' : 'saem do guardado'}` : ''}`] : ['Sai no mês', total, 'Coloque o que entra para ver quanto sobra'];
+  const dias = +somaDias(mesMais(v.mes, 1) + '-01', -1).slice(8), no = {}, dia = v.mes === mesAgora() ? +hoje().slice(8) : 0, X = d => (d - .5) / dias * 100;
+  const pontos = contas.map(x => { const d = +x.vence.slice(8), k = no[d] = (no[d] ?? -1) + 1; return k > 2 ? '' : `<i class="${x.pago ? 'pago' : x.vence < hoje() ? 'tarde' : x.b.quem}" style="left:${X(d)}%;bottom:${7 + k * 13}px"></i>`; }).join('');
+  return `<section class="faixa-mes">${navMes()}<p class="rotulo">${rotulo}</p><p class="quanto ${!casal && e && resta < 0 ? 'falta' : ''}">${reais(valor)}</p><p>${frase}</p>
+    ${contas.length ? `<div class="trilho" role="img" aria-label="${contas.length} contas no mês, ${contas.filter(x => !x.pago).length} em aberto">${dia ? `<i class="ate" style="width:${X(dia)}%"></i>` : ''}${pontos}</div><div class="horas" aria-hidden="true">${dia ? `<b style="left:${Math.min(92, Math.max(8, X(dia)))}%">hoje</b>` : ''}<span>${dia && dia < 5 ? '' : 1}</span><span>${dia > dias - 5 ? '' : dias}</span></div>` : ''}</section>`;
+}
+function aVencer(q, contas) { // o que precisa de atenção, com o "pago" ali mesmo
+  const l = [...(v.mes === mesAgora() ? atrasadas().filter(x => q === 'casal' ? x.b.quem === q : x.b.quem === q || x.b.quem === 'casal') : []), ...contas.filter(x => !x.pago)];
+  return l.length ? `<section class="cartao">${cab('financas', 'Para pagar')}${l.slice(0, 4).map(x => `<div class="linha"><button class="ico" role="checkbox" aria-checked="false" aria-label="${esc(x.b.nome)} pago" data-acao="pagar" data-id="${esc(x.id)}" data-mes="${x.vence.slice(0, 7)}"><span class="check"></span></button><button class="marca" data-acao="conta-ver" data-id="${esc(x.id)}" data-dia="${x.vence}"><span class="corpo">${esc(x.b.nome)}<small class="${x.vence < hoje() ? 'atraso' : ''}">${x.vence < hoje() ? 'Venceu' : x.vence === hoje() ? 'Vence hoje,' : 'Vence'} ${fmt(x.vence, { day: '2-digit', month: '2-digit' })}${q !== 'casal' && x.b.quem === 'casal' ? ' · do casal' : ''}</small></span><span class="valor">${reais(x.valor)}</span></button></div>`).join('')}${l.length > 4 ? `<button class="link" data-acao="fin-ver" data-k="contas">Ver mais ${l.length - 4}</button>` : ''}</section>` : '';
+}
+function portas(q) { // as outras partes, já dizendo como estão
+  const n = boletosDoMes(v.mes).filter(x => x.b.quem === q && !x.pago).length, lim = itens['orcamento-' + q]?.dados.limites || {}, g = Object.fromEntries(porCat(gastosDe(q, v.mes))), passou = Object.keys(lim).filter(c => (g[c] || 0) > lim[c]).length, metas = lista('meta').filter(i => i.dados.quem === q).length, inv = investDe(q).reduce((s, i) => s + valorAgora(i), 0);
+  const s = (k, um, mais) => k ? `${k} ${k > 1 ? mais : um}` : '';
+  return `<nav class="cartao portas" aria-label="Partes de Finanças">${[['contas', n ? `${n} em aberto` : q === 'casal' ? 'Contas, parcelas e dia a dia' : 'Contas, gastos e entradas'], ['planejar', [s(passou, 'limite passou', 'limites passaram'), s(metas, 'meta', 'metas')].filter(Boolean).join(', ') || 'Limites do mês e metas'], ['investir', inv ? reais(inv) : 'Onde o dinheiro está guardado']].map(([k, t]) => `<button class="linha porta" data-acao="fin-ver" data-k="${k}"><span class="corpo">${PARTES[k]}<small class="${k === 'planejar' && passou ? 'atraso' : ''}">${t}</small></span>${ic('depois')}</button>`).join('')}</nav>`;
+}
+const PARTES = { contas: 'Contas e gastos', planejar: 'Limites e metas', investir: 'Investimentos' };
+function verFin(k) { v.fin = k; acertar(); desenhar(); scrollTo(0, 0); }
 const FIN = {
   resumo(q) {
-    const l = gastosDe(q, v.mes), total = somaV(l), aberto = l.filter(x => !x.pago), cats = porCat(l), e = renda(q, v.mes), g = guardado(q, v.mes), casal = q === 'casal';
-    const orig = saidasDoMes(v.mes).filter(x => x.quem === 'casal' && x.pago), pagas = p => pagoPor(orig, p);
+    const l = gastosDe(q, v.mes), total = somaV(l), cats = porCat(l), casal = q === 'casal', contas = boletosDoMes(v.mes).filter(x => x.b.quem === q || x.b.quem === 'casal');
     const tudo = somaV(saidasDoMes(v.mes)), rt = renda('tudo', v.mes), gt = guardado('tudo', v.mes);
-    return `<section class="cartao">${navMes()}${casal ? quadros([['Gastos do casal', total], ['Em aberto', somaV(aberto)], ['Kelly pagou', pagas('kelly')], ['Isabella pagou', pagas('isabella')]]) : quadros([['Entrou', e], ['Saiu', total], ['Guardou', g], [e - total - g < 0 ? 'Faltou' : 'Sobrou', Math.abs(e - total - g)]]) + `<p class="dica">Os gastos incluem a parte de ${NOMES[q]} nas contas do casal.</p>`}</section>
-    ${casal ? cartaoAcerto() : ''}
-    <section class="cartao">${cab('mercado', 'Para onde foi')}${cats.length ? barras(cats.map(([c, x]) => [CATS[c][0], x]), total) : '<p class="vazio">Nenhum gasto neste mês.</p>'}</section>
+    return `${faixaDoMes(q, contas)}${aVencer(q, contas)}${casal ? cartaoAcerto() : ''}${portas(q)}
+    <section class="cartao">${cab('mercado', 'Para onde foi')}${!casal && cats.length ? `<p class="dica">Inclui a parte de ${NOMES[q]} nas contas do casal.</p>` : ''}${cats.length ? barras(cats.map(([c, x]) => [CATS[c][0], x]), total) : '<p class="vazio">Nenhum gasto neste mês.</p>'}</section>
     <section class="cartao">${cab('agenda', casal ? 'As duas somadas' : 'Últimos 6 meses')}${colunasMes(q)}${casal && (rt || tudo) ? `<p class="dica">Somando o que é de cada uma e o do casal: ${rt - tudo - gt < 0 ? 'faltaram' : 'sobraram'} ${reais(Math.abs(rt - tudo - gt))} em ${maiuscula(fmt(v.mes + '-01', { month: 'long' })).toLowerCase()}.</p>` : ''}</section>`;
   },
   contas(q) {
@@ -131,7 +151,7 @@ const FIN = {
   },
 };
 TELAS.financas = () => `<div class="seg-abas" role="group" aria-label="De quem">${[['casal', 'Casal'], ['kelly', 'Kelly'], ['isabella', 'Isabella']].map(([k, n]) => `<button data-acao="fin-de" data-q="${k}" aria-pressed="${v.finDe === k}">${n}</button>`).join('')}</div>
-  <div class="chips sub-abas">${[['resumo', 'Resumo'], ['contas', 'Contas'], ['planejar', 'Planejar'], ['investir', 'Investir']].map(([k, n]) => `<button data-acao="fin-ver" data-k="${k}" aria-pressed="${v.fin === k}">${n}</button>`).join('')}</div>
+  ${v.fin === 'resumo' ? '' : `<div class="fin-volta"><button class="ico" data-acao="fin-ver" data-k="resumo" aria-label="Voltar para o mês">${ic('antes')}</button><h2>${PARTES[v.fin]}</h2></div>`}
   ${FIN[v.fin](v.finDe)}<button class="mais flutua" data-acao="lancar" aria-label="Adicionar">${ic('mais')}</button>`;
 
 /* ---------- formulários ---------- */
@@ -169,7 +189,7 @@ function verInvest(id) {
   abrir(esc(i.dados.nome), `<form data-form="saldo" data-id="${esc(id)}">${campoValor('Quanto vale hoje (R$)', valorAgora(i))}<p class="dica">Veja o saldo no aplicativo do banco ou da corretora.</p><p class="erro" role="alert"></p><button class="botao">Atualizar valor</button></form><button class="botao leve" data-acao="aporte" data-id="${esc(id)}">Aplicar ou resgatar</button><button class="botao leve" data-acao="invest" data-id="${esc(id)}">Editar dados</button>`);
 }
 Object.assign(ACOES, {
-  'fin-de': b => { v.finDe = b.dataset.q; desenhar(); }, 'fin-ver': b => { v.fin = b.dataset.k; desenhar(); }, 'fin-mes': b => { v.mes = b.dataset.m; desenhar(); },
+  'fin-de': b => { v.finDe = b.dataset.q; desenhar(); }, 'fin-ver': b => verFin(b.dataset.k), 'fin-mes': b => { v.mes = b.dataset.m; desenhar(); scrollTo({ top: 0, behavior: 'smooth' }); },
   lancar: () => abrir('Adicionar', [['novo-gasto', 'Gasto já pago'], ['novo-boleto', 'Conta, boleto ou compra parcelada'], ['nova-entrada', 'Dinheiro que entrou'], ['nova-meta', 'Meta'], ['novo-invest', 'Investimento']].map(([a, n]) => `<button class="botao leve" data-acao="${a}">${n}</button>`).join('')),
   'novo-gasto': () => formGasto(), gasto: b => formGasto(b.dataset.id), 'nova-entrada': () => formEntrada(), entrada: b => formEntrada(b.dataset.id),
   'nova-meta': b => formMeta(undefined, b.dataset.reserva), meta: b => formMeta(b.dataset.id), aporte: b => formAporte(b.dataset.id), 'novo-invest': () => formInvest(), invest: b => formInvest(b.dataset.id), 'ver-invest': b => verInvest(b.dataset.id),

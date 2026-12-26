@@ -288,8 +288,8 @@ let chamadaAberta = () => false, minimizarChamada = () => {};
 let recuando = 0, acerto = 0;
 const trilha = [];   // telas por onde passou até chegar na atual
 function niveis() { // do mais fundo para o que está na frente
-  return [...trilha.map(a => () => irPara(a)), ...(marcandoNoChat() ? [desfazerNoChat] : []), ...(chamadaAberta() ? [minimizarChamada] : []),
-    ...($('#barra').open ? [() => $('#barra').close()] : []), ...(folha.open ? [() => folha.close()] : [])];
+  return [...trilha.map(a => () => irPara(a)), ...(v.aba === 'financas' && v.fin !== 'resumo' ? [() => verFin('resumo')] : []), ...(marcandoNoChat() ? [desfazerNoChat] : []), ...(chamadaAberta() ? [minimizarChamada] : []),
+    ...($('#barra').open ? [() => $('#barra').close()] : []), ...(folha.open ? [() => folha.close()] : []), ...(folha.open && v.ajuste ? [() => ajustes('')] : [])];
 }
 const passo = () => history.state?.n || 0;
 function acertar() { clearTimeout(acerto); acerto = setTimeout(acertarJa, 0); }   // junta mudanças do mesmo toque: fechar o menu e trocar de tela
@@ -314,13 +314,13 @@ function irPara(aba) {
 /* ---------- formulários ---------- */
 const folha = $('#folha');
 let urlAberta = null;
-function abrir(titulo, html) {
+function abrir(titulo, html, antes = '') {
   soltarUrl();
-  folha.innerHTML = `<div class="folha"><div class="cab"><h2>${titulo}</h2><button class="ico" data-acao="fechar" aria-label="Fechar">${ic('fechar')}</button></div>${html}</div>`;
+  folha.innerHTML = `<div class="folha"><div class="cab">${antes}<h2>${titulo}</h2><button class="ico" data-acao="fechar" aria-label="Fechar">${ic('fechar')}</button></div>${html}</div>`;
   if (!folha.open) { folha.showModal(); acertar(); }
 }
 function soltarUrl() { if (urlAberta) { URL.revokeObjectURL(urlAberta); urlAberta = null; } }
-folha.addEventListener('close', acertar); $('#barra').addEventListener('close', acertar);
+folha.addEventListener('close', () => { v.ajuste = ''; acertar(); }); $('#barra').addEventListener('close', acertar);
 folha.addEventListener('close', () => { if (!folha.open) setTimeout(() => { if (folha.open) return; folha.innerHTML = ''; soltarUrl(); }, 260); }); // o evento pode chegar depois de já ter reaberto
 folha.addEventListener('click', e => { if (e.target === folha) folha.close(); });
 const campo = (r, html) => `<label class="campo">${r}${html}</label>`;
@@ -361,8 +361,8 @@ function ajustarConta() { // mostra só o que faz sentido para o tipo escolhido
   $('#rotulo-vence').textContent = tipo === 'unica' ? 'Vencimento' : 'Primeiro vencimento';
   $('#conta-parcela').textContent = parc && total > 0 && n > 1 ? `${n}x de ${reais(valorParcela(total, n, 2))}${valorParcela(total, n, 1) !== valorParcela(total, n, 2) ? ` (a primeira, ${reais(valorParcela(total, n, 1))})` : ''}` : '';
 }
-function perguntarPagador(id, nome) {
-  abrir('Quem pagou?', `<p class="dica">${esc(nome)}</p>${PAGADORES.map(([k, n]) => `<button class="botao ${k === 'casal' ? 'leve' : ''}" data-acao="pago-por" data-id="${esc(id)}" data-mes="${v.mes}" data-q="${k}">${n}</button>`).join('')}`);
+function perguntarPagador(id, nome, mes) {
+  abrir('Quem pagou?', `<p class="dica">${esc(nome)}</p>${PAGADORES.map(([k, n]) => `<button class="botao ${k === 'casal' ? 'leve' : ''}" data-acao="pago-por" data-id="${esc(id)}" data-mes="${mes}" data-q="${k}">${n}</button>`).join('')}`);
 }
 function formDoc(id) {
   const d = itens[id]?.dados || { quem: eu };
@@ -398,13 +398,19 @@ async function verDoc(id) {
     minha.outerHTML = `<div class="visor">${d.mime === 'application/pdf' ? `<iframe src="${urlAberta}" title="${esc(d.nome)}"></iframe>` : `<img src="${urlAberta}" alt="${esc(d.nome)}">`}</div><button class="botao" data-acao="compartilhar">Abrir ou compartilhar</button>`;
   } catch (e) { console.warn(e); if (minha.isConnected) minha.textContent = 'Não foi possível abrir. Verifique a internet e tente de novo.'; }
 }
-function ajustes() {
-  const pend = Object.values(itens).filter(i => i.sujo).length;
-  abrir('Ajustes', `<p class="sub">Este celular é da</p><div class="seg">${['kelly', 'isabella'].map(q => `<label><input type="radio" name="eu" value="${q}" ${eu === q ? 'checked' : ''}><span>${NOMES[q]}</span></label>`).join('')}</div>
-    <button class="botao leve" data-acao="foto">Trocar a foto de vocês</button>
-    ${painelAvisos()}${painelCopia()}
-    <p class="sub">Sincronização</p><p class="dica">${!NUVEM ? 'Desligada. Os dados estão só neste aparelho. O LEIA-ME explica como ligar.' : estadoSync === 'erro' ? 'Sem conexão com a nuvem agora. O app tenta de novo sozinho.' : pend ? `${pend} alteração(ões) para enviar.` : 'Tudo sincronizado.'}</p>
-    ${NUVEM ? '<button class="botao leve" data-acao="sincronizar">Sincronizar agora</button><button class="botao perigo" data-acao="sair">Sair deste aparelho</button><button class="link" data-acao="sair" data-todos="1">Perdi um celular: sair de todos os aparelhos</button>' : ''}`);
+const AJUSTES = {   // cada parte: nome, situação de agora e conteúdo
+  avisos: ['Notificações', () => !podeAvisar() ? 'Não funcionam neste navegador' : avisosAqui ? 'Ligadas neste celular' : 'Desligadas neste celular', () => painelAvisos()],
+  aparelho: ['Este celular e a foto', () => `É de ${NOMES[eu]}`, () => `<p class="sub">Este celular é da</p><div class="seg">${['kelly', 'isabella'].map(q => `<label><input type="radio" name="eu" value="${q}" ${eu === q ? 'checked' : ''}><span>${NOMES[q]}</span></label>`).join('')}</div><button class="botao leve" data-acao="foto">Trocar a foto de vocês</button>`],
+  copia: ['Cópia de segurança', () => 'Baixar tudo em um arquivo', () => painelCopia()],
+  conta: ['Conta e sincronização', () => { const n = Object.values(itens).filter(i => i.sujo).length; return !NUVEM ? 'Dados só neste aparelho' : estadoSync === 'erro' ? 'Sem conexão agora' : n ? `${n} para enviar` : 'Tudo sincronizado'; },
+    () => { const pend = Object.values(itens).filter(i => i.sujo).length; return `<p class="dica">${!NUVEM ? 'Desligada. Os dados estão só neste aparelho. O LEIA-ME explica como ligar.' : estadoSync === 'erro' ? 'Sem conexão com a nuvem agora. O app tenta de novo sozinho.' : pend ? `${pend} alteração(ões) para enviar.` : 'Tudo sincronizado.'}</p>
+    ${NUVEM ? '<button class="botao leve" data-acao="sincronizar">Sincronizar agora</button><button class="botao perigo" data-acao="sair">Sair deste aparelho</button><button class="link" data-acao="sair" data-todos="1">Perdi um celular: sair de todos os aparelhos</button>' : ''}`; }],
+};
+function ajustes(parte = v.ajuste || '') {
+  v.ajuste = parte;
+  if (parte) abrir(AJUSTES[parte][0], AJUSTES[parte][2](), '<button class="ico" data-acao="ajuste" data-k="" aria-label="Voltar para Ajustes">' + ic('antes') + '</button>');
+  else abrir('Ajustes', Object.entries(AJUSTES).filter(([k]) => NUVEM || k !== 'avisos').map(([k, [n, como]]) => `<button class="linha porta" data-acao="ajuste" data-k="${k}"><span class="corpo">${n}<small>${como()}</small></span>${ic('depois')}</button>`).join(''));
+  acertar();
 }
 async function trocarFoto(arquivo) {
   try {
@@ -418,13 +424,13 @@ async function trocarFoto(arquivo) {
 /* ---------- ações ---------- */
 const mudar = (id, novo) => salvar(itens[id].tipo, { ...itens[id].dados, ...novo }, id);
 const ACOES = {
-  fechar: () => folha.close(), ajustes,
+  fechar: () => folha.close(), ajustes: () => ajustes(''), ajuste: b => ajustes(b.dataset.k),
   sou: b => { eu = b.dataset.q; gravar('eu', eu); desenhar(); },
   foto: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && trocarFoto(i.files[0]); i.click(); },
   'novo-evento': () => formEvento(), evento: b => formEvento(b.dataset.id, b.dataset.dia),
   'novo-boleto': () => formBoleto(), boleto: b => formBoleto(b.dataset.id),
   'novo-doc': () => formDoc(), doc: b => formDoc(b.dataset.id), 'ver-doc': b => verDoc(b.dataset.id), compra: b => formCompra(b.dataset.id),
-  'ir-mercado': () => { irPara('mercado'); $('#item').focus(); }, 'ir-financas': () => { v.mes = hoje().slice(0, 7); irPara('financas'); },
+  'ir-mercado': () => { irPara('mercado'); $('#item').focus(); }, 'ir-financas': () => { v.mes = hoje().slice(0, 7); v.fin = 'resumo'; irPara('financas'); },
   dia: b => { v.dia = b.dataset.dia; desenhar(); }, hoje: () => { v.dia = hoje(); desenhar(); }, 'ver-mes': () => { v.mesAberto = !v.mesAberto; desenhar(); },
   mes: b => { v.mes = somaMeses(v.mes + '-01', +b.dataset.n).slice(0, 7); desenhar(); },
   filtro: b => { v.filtro = b.dataset.f; desenhar(); },
@@ -438,10 +444,10 @@ const ACOES = {
   },
   marcar: b => mudar(b.dataset.id, { comprado: itens[b.dataset.id].dados.comprado ? null : hoje() }),
   pagar: b => {
-    const id = b.dataset.id, d = itens[id].dados, p = d.pagos || {};
-    if (p[v.mes]) mudar(id, { pagos: { ...p, [v.mes]: false } });
-    else if (d.pagador) mudar(id, { pagos: { ...p, [v.mes]: d.pagador } });
-    else perguntarPagador(id, d.nome);
+    const id = b.dataset.id, m = b.dataset.mes || v.mes, d = itens[id].dados, p = d.pagos || {};
+    if (p[m]) mudar(id, { pagos: { ...p, [m]: false } });
+    else if (d.pagador) { mudar(id, { pagos: { ...p, [m]: d.pagador } }); avisar(`${d.nome}: paga por ${nomePagador(d.pagador)}.`, { rotulo: 'Desfazer', fazer: () => mudar(id, { pagos: { ...itens[id].dados.pagos, [m]: false } }) }); }
+    else perguntarPagador(id, d.nome, m);
   },
   'pago-por': b => { const { id, mes, q } = b.dataset; mudar(id, { pagos: { ...itens[id].dados.pagos, [mes]: q } }); folha.close(); },
   encerrar: b => {
@@ -474,7 +480,7 @@ const ACOES = {
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-acao],[data-aba]'); if (!b) return;
-  if (b.dataset.aba) irPara(b.dataset.aba); else ACOES[b.dataset.acao](b);
+  if (b.dataset.aba) { if (b.dataset.aba === 'financas') v.fin = 'resumo'; irPara(b.dataset.aba); } else ACOES[b.dataset.acao](b);
 });
 document.addEventListener('input', e => {
   if (e.target.form?.dataset.form === 'boleto') ajustarConta();

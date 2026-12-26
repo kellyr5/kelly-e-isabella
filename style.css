@@ -336,3 +336,15 @@ button,input,select,label{touch-action:manipulation}dialog{overscroll-behavior:c
 .ag-cols[style*="--n:7"] .livre small{padding:3px 1px;text-align:center;font-size:11px}
 @media (max-width:759px){.ag-cols .item.estreito{writing-mode:vertical-rl;padding:4px 1px;font-size:11.5px;line-height:1.1;white-space:nowrap;display:flex;align-items:center}.ag-cols .item.aula.estreito{box-shadow:inset 3px 0 0 var(--c);padding-left:4px}}
 .ag-passo{display:flex;align-items:center}.ag-passo .ico{width:40px;height:44px;display:grid;place-items:center}.ag-passo svg{width:20px;height:20px}
+
+/* finanças: o mês numa faixa escura, irmã da faixa do dia no Início */
+.faixa-mes{background:var(--tinta);color:#fff;border-radius:24px;padding:6px 20px 16px;margin-bottom:14px}.faixa-mes p{margin:0;font-size:14.5px;color:#d2cdd8}
+.faixa-mes .nav{margin:0 -14px 6px}.faixa-mes .nav b{font-weight:560}.faixa-mes .rotulo{font-size:16px;color:#bfe6cb;font-weight:600}
+.faixa-mes .quanto{font:500 clamp(34px,11vw,46px)/1.15 var(--serifa);color:#fff;font-variant-numeric:lining-nums tabular-nums;margin:0 0 4px}.faixa-mes .quanto.falta{color:#ffb9b3}
+.faixa-mes .trilho{height:52px;margin-top:16px}.faixa-mes .trilho i{width:11px;height:11px;border-radius:50%;margin-left:-5.5px}.faixa-mes .trilho .tarde{background:#ffd06b;box-shadow:0 0 0 2.5px #ffd06b55}.faixa-mes .trilho .pago{background:none;box-shadow:inset 0 0 0 2px #8f8899}
+.faixa-mes .trilho .ate{left:0;top:0;height:100%;border-radius:0;margin:0;background:#ffffff12;border-right:2px solid #fff}
+.faixa-mes .horas{position:relative;min-height:17px;display:flex;justify-content:space-between;margin-top:5px;font-size:12px;color:#a7a1b0}
+.porta svg{width:18px;height:18px;color:var(--suave)}.portas{padding:4px 16px}
+.fin-volta{display:flex;align-items:center;margin:0 0 8px -8px}.fin-volta h2{font:600 22px/1.2 var(--serifa);margin:0}
+.folha .cab>.ico:first-child{margin-left:-14px}
+.faixa-mes .horas b{position:absolute;transform:translateX(-50%);font-weight:600;color:#fff}.dica.fim{margin-top:14px}

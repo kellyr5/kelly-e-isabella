@@ -37,5 +37,5 @@ ENVIOS.prova = (f, id) => {
 Object.assign(ACOES, {
   'nova-prova': () => formProva(),
   'prova-feita': b => { mudar(b.dataset.id, { feito: !itens[b.dataset.id].dados.feito }); navigator.vibrate?.(12); },
-  'aula-novo': () => abrir('Adicionar em Aulas', '<button class="botao leve" data-acao="nova-prova">Prova ou trabalho</button><button class="botao leve" data-acao="nova-aula">Aula no horário</button>'),
+  'aula-novo': () => abrir('Adicionar em Aulas', '<button class="botao leve" data-acao="nova-prova">Prova ou trabalho</button><button class="botao leve" data-acao="nova-aula">Aula no horário</button>' + (deQuem() in NOMES ? botaoHorario(deQuem()) : '')),
 });

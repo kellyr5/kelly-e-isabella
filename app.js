@@ -199,7 +199,7 @@ const valorMes = (d, m) => d.so?.[m] ?? d.apartir?.[Object.keys(d.apartir).filte
 function comValor(d, novo, vale, m) { // d = dados de antes
   if (novo === valorMes(d, m) && vale !== 'todos') return { valor: d.valor, so: d.so || {}, apartir: d.apartir || {} };
   if (vale === 'so') return { valor: d.valor, so: { ...d.so, [m]: novo }, apartir: d.apartir || {} };
-  if (vale === 'todos' || m <= (d.vence || d.data).slice(0, 7)) return { valor: novo, so: {}, apartir: {} };
+  if (vale === 'todos' || m <= (d.fatura || d.vence || d.data).slice(0, 7)) return { valor: novo, so: {}, apartir: {} };
   const antes = o => Object.fromEntries(Object.entries(o || {}).filter(([x]) => x < m));
   return { valor: d.valor, so: antes(d.so), apartir: { ...antes(d.apartir), [m]: novo } };
 }
@@ -208,6 +208,10 @@ const mesesEntre = (a, b) => (b.slice(0, 4) - a.slice(0, 4)) * 12 + (b.slice(5, 
 const todoMes = b => !!(b.mensal || b.fixa);   // fixa = conta mensal encerrada: vai até o mês "parcelas"
 function boletosDoMes(mes) { // mes = AAAA-MM
   return lista('boleto').flatMap(i => {
+    if (i.dados.cartao) { // a fatura é uma conta de todo mês; o valor vem das compras (financas.js)
+      const b = i.dados, valor = somaV(comprasDaFatura(i.id, mes)), pagou = b.pagos?.[mes];
+      return valor ? [{ id: i.id, b, valor, parcela: '', vence: somaMeses(b.vence, mesesEntre(b.vence, mes)), pago: !!pagou, pagou }] : [];
+    }
     const b = i.dados, k = mesesEntre(b.vence, mes), n = b.parcelas > 1 && !todoMes(b) ? b.parcelas : 1;
     if (k < 0 || (!b.mensal && k >= (b.fixa ? b.parcelas : n))) return [];
     const pagou = b.pagos?.[mes];   // false, 'kelly', 'isabella', 'casal' ou true (registros antigos, sem o nome)

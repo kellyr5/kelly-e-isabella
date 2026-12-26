@@ -17,8 +17,30 @@ const emReais = c => c ? (c / 100).toFixed(2).replace('.', ',') : '';
 /* ---------- contas ---------- */
 const entradasDoMes = m => lista('entrada').filter(({ dados: e }) => e.mensal ? e.data.slice(0, 7) <= m && (!e.ate || m <= e.ate.slice(0, 7)) : e.data.slice(0, 7) === m).map(i => ({ id: i.id, ...i.dados, valor: i.dados.mensal ? valorMes(i.dados, m) : i.dados.valor }));
 // tudo o que sai no mês: contas (pagas ou não) e gastos já feitos
-const saidasDoMes = m => [...boletosDoMes(m).map(x => ({ id: x.id, conta: x, nome: x.b.nome, valor: x.valor, quem: x.b.quem, cat: catDe(x.b.cat), pago: x.pago, pagou: x.pagou, data: x.vence })),
-  ...lista('gasto').filter(i => i.dados.data.slice(0, 7) === m).map(i => ({ id: i.id, nome: i.dados.nome, valor: i.dados.valor, quem: i.dados.quem, cat: catDe(i.dados.cat), pago: true, pagou: i.dados.pagador, data: i.dados.data }))];
+// A fatura entra compra por compra, para cada uma ficar com a dona e a categoria certas
+const saidasDoMes = m => [...boletosDoMes(m).filter(x => !x.b.cartao).map(x => ({ id: x.id, conta: x, nome: x.b.nome, valor: x.valor, quem: x.b.quem, cat: catDe(x.b.cat), pago: x.pago, pagou: x.pagou, data: x.vence })),
+  ...cartoes().flatMap(c => comprasDaFatura(c.id, m).map(x => ({ ...x, pago: !!c.dados.pagos?.[m], pagou: c.dados.pagos?.[m] }))),
+  ...lista('gasto').filter(i => !i.dados.cartao && i.dados.data.slice(0, 7) === m).map(i => ({ id: i.id, nome: i.dados.nome, valor: i.dados.valor, quem: i.dados.quem, cat: catDe(i.dados.cat), pago: true, pagou: i.dados.pagador, data: i.dados.data }))];
+/* ---------- cartões ---------- */
+const cartoes = () => lista('boleto').filter(i => i.dados.cartao).sort((a, b) => a.dados.nome.localeCompare(b.dados.nome, 'pt-BR'));
+const diaNoMes = (m, d) => `${m}-${p2(Math.min(d, +somaDias(mesMais(m, 1) + '-01', -1).slice(8)))}`;
+const fechamento = (c, m) => diaNoMes(c.vence > c.fecha ? m : mesMais(m, -1), c.fecha);   // m = mês em que a fatura vence
+function faturaDe(c, d) { // comprou no dia do fechamento ou depois: vai para a fatura seguinte
+  const m = d.slice(0, 7), fecha = d < diaNoMes(m, c.fecha) ? m : mesMais(m, 1); return c.vence > c.fecha ? fecha : mesMais(fecha, 1);
+}
+// Cada compra guarda o mês da primeira fatura; mudar o dia do cartão não mexe nas compras antigas
+const comprasDaFatura = (id, m) => lista('gasto').filter(i => i.dados.cartao === id).flatMap(i => {
+  const g = i.dados, k = mesesEntre(g.fatura, m), n = g.vezes || 1; if (k < 0 || (g.mensal ? g.ate && m > g.ate : k >= n)) return [];
+  return [{ id: i.id, nome: g.nome, quem: g.quem, cat: catDe(g.cat), data: g.data, valor: g.mensal ? valorMes(g, m) : valorParcela(g.valor, n, k + 1), parcela: g.mensal ? 'todo mês' : n > 1 ? `${k + 1} de ${n}` : '' }];
+}).sort((a, b) => b.data.localeCompare(a.data));
+function usado(id) { // o que ainda prende o limite: parcelas de faturas não pagas
+  const p = itens[id].dados.pagos || {}, atual = faturaDe(itens[id].dados.cartao, hoje());
+  return lista('gasto').filter(i => i.dados.cartao === id).reduce((s, { dados: g }) => {
+    const n = g.mensal ? mesesEntre(g.fatura, g.ate && g.ate < atual ? g.ate : atual) + 1 : g.vezes || 1;
+    for (let k = 0; k < n; k++) { const m = mesMais(g.fatura, k); if (!p[m]) s += g.mensal ? valorMes(g, m) : valorParcela(g.valor, n, k + 1); } return s;
+  }, 0);
+}
+const temDe = (q, x) => x.b.quem === q || !!x.b.cartao && comprasDaFatura(x.id, x.vence.slice(0, 7)).some(c => c.quem === q);
 const renda = (q, m) => somaV(entradasDoMes(m).filter(e => q === 'tudo' || e.quem === q));
 function regraDe(m) { // mudar a divisão não refaz os meses que já passaram: "antes" guarda as regras antigas
   const d = itens.divisao && !itens.divisao.apagado ? itens.divisao.dados : { modo: 'meio' };
@@ -101,8 +123,8 @@ function faixaDoMes(q, contas) {
     ${contas.length ? `<div class="trilho" role="img" aria-label="${contas.length} contas no mês, ${contas.filter(x => !x.pago).length} em aberto">${dia ? `<i class="ate" style="width:${X(dia)}%"></i>` : ''}${pontos}</div><div class="horas" aria-hidden="true">${dia ? `<b style="left:${Math.min(92, Math.max(8, X(dia)))}%">hoje</b>` : ''}<span>${dia && dia < 5 ? '' : 1}</span><span>${dia > dias - 5 ? '' : dias}</span></div>` : ''}</section>`;
 }
 function aVencer(q, contas) { // o que precisa de atenção, com o "pago" ali mesmo
-  const l = [...(v.mes === mesAgora() ? atrasadas().filter(x => q === 'casal' ? x.b.quem === q : x.b.quem === q || x.b.quem === 'casal') : []), ...contas.filter(x => !x.pago)];
-  return l.length ? `<section class="cartao">${cab('financas', 'Para pagar')}${l.slice(0, 4).map(x => `<div class="linha"><button class="ico" role="checkbox" aria-checked="false" aria-label="${esc(x.b.nome)} pago" data-acao="pagar" data-id="${esc(x.id)}" data-mes="${x.vence.slice(0, 7)}"><span class="check"></span></button><button class="marca" data-acao="conta-ver" data-id="${esc(x.id)}" data-dia="${x.vence}"><span class="corpo">${esc(x.b.nome)}<small class="${x.vence < hoje() ? 'atraso' : ''}">${x.vence < hoje() ? 'Venceu' : x.vence === hoje() ? 'Vence hoje,' : 'Vence'} ${fmt(x.vence, { day: '2-digit', month: '2-digit' })}${q !== 'casal' && x.b.quem === 'casal' ? ' · do casal' : ''}</small></span><span class="valor">${reais(x.valor)}</span></button></div>`).join('')}${l.length > 4 ? `<button class="link" data-acao="fin-ver" data-k="contas">Ver mais ${l.length - 4}</button>` : ''}</section>` : '';
+  const l = [...(v.mes === mesAgora() ? atrasadas().filter(x => temDe(q, x) || q !== 'casal' && x.b.quem === 'casal') : []), ...contas.filter(x => !x.pago)];
+  return l.length ? `<section class="cartao">${cab('financas', 'Para pagar')}${l.slice(0, 4).map(x => `<div class="linha"><button class="ico" role="checkbox" aria-checked="false" aria-label="${esc(x.b.nome)} pago" data-acao="pagar" data-id="${esc(x.id)}" data-mes="${x.vence.slice(0, 7)}"><span class="check"></span></button><button class="marca" data-acao="conta-ver" data-id="${esc(x.id)}" data-dia="${x.vence}"><span class="corpo">${esc(x.b.nome)}<small class="${x.vence < hoje() ? 'atraso' : ''}">${x.vence < hoje() ? 'Venceu' : x.vence === hoje() ? 'Vence hoje,' : 'Vence'} ${fmt(x.vence, { day: '2-digit', month: '2-digit' })}${x.b.cartao ? ' · fatura' : ''}${q !== 'casal' && x.b.quem === 'casal' ? ' · do casal' : q !== x.b.quem ? ` · cartão de ${NOMES[x.b.quem]}` : ''}</small></span><span class="valor">${reais(x.valor)}</span></button></div>`).join('')}${l.length > 4 ? `<button class="link" data-acao="fin-ver" data-k="contas">Ver mais ${l.length - 4}</button>` : ''}</section>` : '';
 }
 function portas(q) { // as outras partes, já dizendo como estão
   const n = boletosDoMes(v.mes).filter(x => x.b.quem === q && !x.pago).length, lim = itens['orcamento-' + q]?.dados.limites || {}, g = Object.fromEntries(porCat(gastosDe(q, v.mes))), passou = Object.keys(lim).filter(c => (g[c] || 0) > lim[c]).length, metas = lista('meta').filter(i => i.dados.quem === q).length, inv = investDe(q).reduce((s, i) => s + valorAgora(i), 0);
@@ -113,19 +135,19 @@ const PARTES = { contas: 'Contas e gastos', planejar: 'Limites e metas', investi
 function verFin(k) { v.fin = k; acertar(); desenhar(); scrollTo(0, 0); }
 const FIN = {
   resumo(q) {
-    const l = gastosDe(q, v.mes), total = somaV(l), cats = porCat(l), casal = q === 'casal', contas = boletosDoMes(v.mes).filter(x => x.b.quem === q || x.b.quem === 'casal');
+    const l = gastosDe(q, v.mes), total = somaV(l), cats = porCat(l), casal = q === 'casal', contas = boletosDoMes(v.mes).filter(x => temDe(q, x) || x.b.quem === 'casal');
     const tudo = somaV(saidasDoMes(v.mes)), rt = renda('tudo', v.mes), gt = guardado('tudo', v.mes);
     return `${faixaDoMes(q, contas)}${aVencer(q, contas)}${casal ? cartaoAcerto() : ''}${portas(q)}
     <section class="cartao">${cab('mercado', 'Para onde foi')}${!casal && cats.length ? `<p class="dica">Inclui a parte de ${NOMES[q]} nas contas do casal.</p>` : ''}${cats.length ? barras(cats.map(([c, x]) => [CATS[c][0], x]), total) : '<p class="vazio">Nenhum gasto neste mês.</p>'}</section>
     <section class="cartao">${cab('agenda', casal ? 'As duas somadas' : 'Últimos 6 meses')}${colunasMes(q)}${casal && (rt || tudo) ? `<p class="dica">Somando o que é de cada uma e o do casal: ${rt - tudo - gt < 0 ? 'faltaram' : 'sobraram'} ${reais(Math.abs(rt - tudo - gt))} em ${maiuscula(fmt(v.mes + '-01', { month: 'long' })).toLowerCase()}.</p>` : ''}</section>`;
   },
   contas(q) {
-    const l = boletosDoMes(v.mes).filter(x => x.b.quem === q), g = lista('gasto').filter(i => i.dados.quem === q && i.dados.data.slice(0, 7) === v.mes).sort((a, b) => b.dados.data.localeCompare(a.dados.data)), e = entradasDoMes(v.mes).filter(x => x.quem === q), velhas = atrasadas().filter(x => x.b.quem === q && x.vence.slice(0, 7) !== v.mes);
+    const l = boletosDoMes(v.mes).filter(x => x.b.quem === q && !x.b.cartao), g = lista('gasto').filter(i => !i.dados.cartao && i.dados.quem === q && i.dados.data.slice(0, 7) === v.mes).sort((a, b) => b.dados.data.localeCompare(a.dados.data)), e = entradasDoMes(v.mes).filter(x => x.quem === q), velhas = atrasadas().filter(x => temDe(q, x) && x.vence.slice(0, 7) !== v.mes);
     return `${velhas.length ? `<section class="cartao">${cab('financas', 'Atrasadas de outros meses')}${velhas.map(x => `<button class="linha" data-acao="conta-ver" data-id="${esc(x.id)}" data-dia="${x.vence}"><span class="corpo">${esc(x.b.nome)}<small class="atraso">Venceu ${fmt(x.vence, { day: '2-digit', month: '2-digit' })}</small></span><span class="valor">${reais(x.valor)}</span></button>`).join('')}<p class="dica">Toque para ir ao mês dela e marcar como paga.</p></section>` : ''}<section class="cartao">${cab('financas', 'Contas e parcelas', 'novo-boleto', 'Nova conta ou compra')}${navMes()}${totais(l)}
       ${l.some(x => x.pago) ? `<p class="sub">Quem pagou neste mês</p><div class="totais"><div>${tag('kelly')}<b>${reais(pagoPor(l, 'kelly'))}</b></div><div>${tag('isabella')}<b>${reais(pagoPor(l, 'isabella'))}</b></div></div>` : ''}
       ${l.map(x => `<div class="linha ${x.pago ? 'feito' : ''}"><button class="ico" role="checkbox" aria-checked="${x.pago}" aria-label="${esc(x.b.nome)} pago" data-acao="pagar" data-id="${esc(x.id)}"><span class="check">${x.pago ? ic('check') : ''}</span></button>
         <button class="marca" data-acao="boleto" data-id="${esc(x.id)}"><span class="corpo">${esc(x.b.nome)}<small class="${!x.pago && x.vence < hoje() ? 'atraso' : ''}">${x.parcela ? `Parcela ${x.parcela} · ` : ''}${x.pago ? (x.pagou === 'casal' ? 'Pago pelas duas' : nomePagador(x.pagou) ? `Pago por ${nomePagador(x.pagou)}` : 'Pago') : x.vence < hoje() ? 'Venceu' : 'Vence'}${x.pago ? ' · venc.' : ''} ${fmt(x.vence, { day: '2-digit', month: '2-digit' })}${x.b.mensal ? ' · todo mês' : x.b.fixa ? ' · encerrada' : ''} · ${CATS[catDe(x.b.cat)][0]}</small></span><span class="valor">${reais(x.valor)}</span></button></div>`).join('') || '<p class="vazio">Nenhuma conta neste mês.</p>'}</section>
-    <section class="cartao">${cab('mercado', 'Gastos do dia a dia', 'novo-gasto', 'Novo gasto')}${g.map(({ id, dados: x }) => `<button class="linha" data-acao="gasto" data-id="${esc(id)}"><span class="dia">${data(x.data).getDate()}<small>${mesCurto(x.data)}</small></span><span class="corpo">${esc(x.nome)}<small>${CATS[catDe(x.cat)][0]} · ${x.pagador === 'casal' ? 'pago pelas duas' : 'pago por ' + NOMES[x.pagador]}</small></span><span class="valor">${reais(x.valor)}</span></button>`).join('') || '<p class="vazio">Nenhum gasto anotado neste mês.</p>'}</section>
+    ${secaoCartoes(q)}<section class="cartao">${cab('mercado', 'Gastos do dia a dia', 'novo-gasto', 'Novo gasto')}${g.map(({ id, dados: x }) => `<button class="linha" data-acao="gasto" data-id="${esc(id)}"><span class="dia">${data(x.data).getDate()}<small>${mesCurto(x.data)}</small></span><span class="corpo">${esc(x.nome)}<small>${CATS[catDe(x.cat)][0]} · ${x.pagador === 'casal' ? 'pago pelas duas' : 'pago por ' + NOMES[x.pagador]}</small></span><span class="valor">${reais(x.valor)}</span></button>`).join('') || '<p class="vazio">Nenhum gasto anotado neste mês.</p>'}</section>
     ${q === 'casal' ? '' : `<section class="cartao">${cab('depois', 'Entradas', 'nova-entrada', 'Nova entrada')}${e.map(x => `<button class="linha" data-acao="entrada" data-id="${esc(x.id)}"><span class="corpo">${esc(x.nome)}<small>${x.mensal ? `Todo mês, dia ${data(x.data).getDate()}` : fmt(x.data, { day: '2-digit', month: '2-digit' })}</small></span><span class="valor">${reais(x.valor)}</span></button>`).join('') || '<p class="vazio">Salário, bolsa, estágio, freela… coloque o que entra.</p>'}</section>`}`;
   },
   planejar(q) {
@@ -154,15 +176,61 @@ TELAS.financas = () => `<div class="seg-abas" role="group" aria-label="De quem">
   ${v.fin === 'resumo' ? '' : `<div class="fin-volta"><button class="ico" data-acao="fin-ver" data-k="resumo" aria-label="Voltar para o mês">${ic('antes')}</button><h2>${PARTES[v.fin]}</h2></div>`}
   ${FIN[v.fin](v.finDe)}<button class="mais flutua" data-acao="lancar" aria-label="Adicionar">${ic('mais')}</button>`;
 
+/* ---------- cartão: telas ---------- */
+const diaMes = d => fmt(d, { day: '2-digit', month: '2-digit' });
+function situacao(i, m) {
+  const c = i.dados.cartao, p = i.dados.pagos?.[m], f = fechamento(c, m), vence = diaNoMes(m, c.vence);
+  return p ? `Paga${nomePagador(p) ? (p === 'casal' ? ' pelas duas' : ` por ${nomePagador(p)}`) : ''}` : hoje() < f ? `Aberta, fecha em ${diaMes(f)}` : vence < hoje() && somaV(comprasDaFatura(i.id, m)) ? `Venceu em ${diaMes(vence)}` : `Fechada, vence em ${diaMes(vence)}`;
+}
+function secaoCartoes(q) {
+  const l = cartoes().filter(i => { const c = comprasDaFatura(i.id, v.mes); return i.dados.quem === q ? !i.dados.parado || c.length : c.some(x => x.quem === q); });
+  return `<section class="cartao">${cab('financas', 'Cartões', 'novo-cartao', 'Novo cartão')}${l.map(i => { const c = comprasDaFatura(i.id, v.mes), dela = somaV(c.filter(x => x.quem === q)), t = somaV(c), s = situacao(i, v.mes);
+    return `<button class="linha" data-acao="fatura" data-id="${esc(i.id)}" data-m="${v.mes}"><span class="corpo">${esc(i.dados.nome)}<small class="${s.startsWith('Venceu') ? 'atraso' : ''}">${s}</small>${i.dados.quem !== q ? `<small>Cartão de ${NOMES[i.dados.quem]}</small>` : ''}</span><span class="valor">${reais(t)}${dela !== t ? `<small>${reais(dela)} ${q === 'casal' ? 'do casal' : 'de ' + NOMES[q]}</small>` : ''}</span></button>`; }).join('') || '<p class="vazio">Cadastre um cartão para as compras se juntarem na fatura do mês certo.</p>'}</section>`;
+}
+function verFatura(id, m) {
+  const i = itens[id], l = comprasDaFatura(id, m), t = somaV(l), pago = !!i.dados.pagos?.[m], c = i.dados.cartao, donas = ['casal', 'kelly', 'isabella'].map(q => [q, somaV(l.filter(x => x.quem === q))]).filter(x => x[1]);
+  if (v.mes !== m) { v.mes = m; desenhar(); }
+  const seg = (n, r, d) => `<button data-acao="fatura" data-id="${esc(id)}" data-m="${mesMais(m, n)}" aria-label="${r}">${ic(d)}</button>`, frente = [1, 2, 3].map(n => mesMais(m, n)).map(x => [x, somaV(comprasDaFatura(id, x))]).filter(x => x[1]);
+  abrir(esc(i.dados.nome), `<div class="nav">${seg(-1, 'Fatura anterior', 'antes')}<b>Fatura de ${mesAno(m + '-01').toLowerCase()}</b>${seg(1, 'Próxima fatura', 'depois')}</div>
+    <p class="grande">${reais(t)}</p><p class="dica">${situacao(i, m)}.${c.limite ? ` ${c.limite >= usado(id) ? `Restam ${reais(c.limite - usado(id))} do limite` : `Passou ${reais(usado(id) - c.limite)} do limite`}.` : ''}</p>
+    ${donas.length > 1 ? `<p class="dica">${donas.map(([q, x]) => `${NOMES[q]}: ${reais(x)}`).join(', ')}.</p>` : ''}
+    ${t ? `<button class="botao ${pago ? 'leve' : ''}" data-acao="fatura-paga" data-id="${esc(id)}" data-mes="${m}">${pago ? 'Desmarcar como paga' : 'Marcar fatura como paga'}</button>` : ''}
+    <button class="botao leve" data-acao="compra-cartao" data-id="${esc(id)}">Nova compra neste cartão</button>
+    ${l.length ? '<p class="sub">Compras</p>' : '<p class="vazio">Nenhuma compra nesta fatura.</p>'}${l.map(x => `<button class="linha" data-acao="gasto" data-id="${esc(x.id)}"><span class="corpo">${esc(x.nome)}<small>${diaMes(x.data)}${x.parcela ? ` · ${x.parcela}` : ''} · ${NOMES[x.quem]} · ${CATS[x.cat][0]}</small></span><span class="valor">${reais(x.valor)}</span></button>`).join('')}
+    ${frente.length ? `<p class="sub">Já comprometido</p>${frente.map(([x, n]) => `<div class="linha"><span class="corpo">${mesAno(x + '-01')}</span><span class="valor">${reais(n)}</span></div>`).join('')}` : ''}
+    <button class="link" data-acao="editar-cartao" data-id="${esc(id)}">Editar cartão</button>`);
+}
+function formCartao(id) {
+  const b = itens[id]?.dados || { quem: deQuemE(), cartao: {} }, c = b.cartao, tem = id && lista('gasto').some(i => i.dados.cartao === id), num = (r, n, x) => campo(r, `<input name="${n}" type="number" inputmode="numeric" min="1" max="31" required value="${x || ''}">`);
+  abrir(id ? 'Editar cartão' : 'Novo cartão', `<form data-form="cartao" data-id="${esc(id || '')}">${campo('Nome do cartão', `<input name="nome" required maxlength="40" autocomplete="off" placeholder="Nubank, Inter…" value="${esc(b.nome)}">`)}<p class="dica">Só um apelido. Não coloque o número do cartão.</p>
+    <div class="dupla">${num('Fecha no dia', 'fecha', c.fecha)}${num('Vence no dia', 'vence', c.vence)}</div>${campoValor('Limite (opcional)', c.limite, 'limite', '')}${campoQuem(b.quem)}
+    ${id ? '<p class="dica">Se mudar os dias, as compras já anotadas continuam na mesma fatura.</p>' : ''}${rodape(id, tem ? `<button type="button" class="botao leve" data-acao="parar-cartao" data-id="${esc(id)}">${b.parado ? 'Voltar a usar' : 'Parar de usar'}</button><p class="dica">${b.parado ? 'O cartão não aparece em compras novas.' : 'As faturas e parcelas continuam aparecendo.'}</p>` : '')}</form>`);
+}
+function ajustarGasto(de) { // mostra só o que faz sentido para o jeito de pagar
+  const f = $('form[data-form=gasto]', folha), c = f && itens[f.cartao?.value]; if (!f) return;
+  $('#no-cartao').hidden = !c; $('#quem-pagou').hidden = !!c; if (!c) return;
+  if (de !== 'valor' && f.data.value) {
+    const auto = faturaDe(c.dados.cartao, f.data.value), quer = de === 'abrir' && itens[f.dataset.id]?.dados.fatura || auto;
+    f.fatura.innerHTML = [...new Set([mesMais(auto, -1), auto, mesMais(auto, 1), quer])].sort().map(m => `<option value="${m}" ${m === quer ? 'selected' : ''}>${mesAno(m + '-01')}</option>`).join('');
+  }
+  const n = +f.vezes.value, t = centavos(f.valor.value); if ($('#campo-vale')) $('#campo-vale').hidden = f.vezes.value !== 'mensal';
+  $('#parcela-cartao').textContent = n > 1 && t >= n ? `${n}x de ${reais(valorParcela(t, n, 2))}${t % n ? ` (a primeira, ${reais(valorParcela(t, n, 1))})` : ''}. Coloque o valor total.` : f.vezes.value === 'mensal' ? 'Entra em todas as faturas até você encerrar.' : '';
+}
+document.addEventListener('input', e => { if (e.target.form?.dataset.form === 'gasto' && e.target.name !== 'fatura') ajustarGasto(['data', 'cartao'].includes(e.target.name) ? 'mudou' : 'valor'); });
+
 /* ---------- formulários ---------- */
 const campoValor = (r, c, nome = 'valor', extra = 'required') => campo(r, `<input name="${nome}" ${extra} inputmode="decimal" placeholder="0,00" value="${emReais(c)}">`);
 const campoDuas = (r, nome, q) => `<div class="campo" role="radiogroup" aria-label="${r}">${r}<div class="seg">${DUAS.map(k => `<label><input type="radio" name="${nome}" value="${k}" ${k === q ? 'checked' : ''}><span>${NOMES[k]}</span></label>`).join('')}</div></div>`;
 const deQuemE = () => v.finDe === 'casal' ? eu : v.finDe;
 const diaDoMes = () => v.mes === mesAgora() ? hoje() : v.mes + '-01';
-function formGasto(id) {
-  const g = itens[id]?.dados || { quem: v.finDe, data: diaDoMes(), pagador: deQuemE() };
-  abrir(id ? 'Editar gasto' : 'Novo gasto', `<form data-form="gasto" data-id="${esc(id || '')}">${campo('Com o quê', `<input name="nome" required maxlength="100" placeholder="Padaria, Uber, cinema…" value="${esc(g.nome)}">`)}<div class="dupla">${campoValor('Valor (R$)', g.valor)}${campo('Dia', `<input name="data" type="date" required value="${esc(g.data)}">`)}</div>${campoCat(g.cat || 'mercado')}${campoQuem(g.quem)}
-    <div class="campo" role="radiogroup" aria-label="Quem pagou">Quem pagou<div class="seg">${PAGADORES.map(([k, n]) => `<label><input type="radio" name="pagador" value="${k}" ${k === g.pagador ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>${rodape(id)}</form>`);
+function formGasto(id, cartao) {
+  const g = itens[id]?.dados || { quem: v.finDe, data: cartao ? hoje() : diaDoMes(), pagador: deQuemE(), cartao }, cs = cartoes().filter(c => !c.dados.parado || c.id === g.cartao), assina = id && g.cartao && g.mensal;
+  abrir(id ? 'Editar gasto' : 'Novo gasto', `<form data-form="gasto" data-id="${esc(id || '')}">${campo('Com o quê', `<input name="nome" required maxlength="100" placeholder="Padaria, Uber, cinema…" value="${esc(g.nome)}">`)}<div class="dupla">${campoValor('Valor (R$)', assina ? valorMes(g, v.mes) : g.valor)}${campo('Dia', `<input name="data" type="date" required value="${esc(g.data)}">`)}</div>
+    ${cs.length ? campo('Como pagou', `<select name="cartao"><option value="">Pix, débito ou dinheiro</option>${cs.map(c => `<option value="${esc(c.id)}" ${c.id === g.cartao ? 'selected' : ''}>Cartão ${esc(c.dados.nome)}</option>`).join('')}</select>`) : ''}
+    <div id="no-cartao" hidden><div class="dupla">${campo('Parcelas', `<select name="vezes"><option value="1">À vista</option>${Array.from({ length: 35 }, (_, k) => `<option value="${k + 2}" ${!g.mensal && g.vezes === k + 2 ? 'selected' : ''}>${k + 2}x</option>`).join('')}<option value="mensal" ${g.mensal ? 'selected' : ''}>Todo mês</option></select>`)}${campo('Primeira fatura', '<select name="fatura"></select>')}</div><p class="dica" id="parcela-cartao"></p>${assina ? `<div id="campo-vale">${campoVale(v.mes)}</div>` : ''}</div>
+    ${campoCat(g.cat || 'mercado')}${campoQuem(g.quem)}
+    <div class="campo" id="quem-pagou" role="radiogroup" aria-label="Quem pagou">Quem pagou<div class="seg">${PAGADORES.map(([k, n]) => `<label><input type="radio" name="pagador" value="${k}" ${k === (g.pagador || deQuemE()) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>${rodape(id, assina ? `<button type="button" class="botao leve" data-acao="encerrar-assinatura" data-id="${esc(id)}">${g.ate ? 'Voltar a cobrar todo mês' : `Encerrar: ${mesAno(v.mes + '-01')} é a última`}</button><button type="button" class="botao perigo" data-acao="apagar" data-id="${esc(id)}">Apagar de todas as faturas</button>` : '')}</form>`);
+  ajustarGasto('abrir');
 }
 function formEntrada(id) {
   const e = itens[id]?.dados || { quem: deQuemE(), data: diaDoMes(), mensal: true }, repete = id && e.mensal;
@@ -190,7 +258,16 @@ function verInvest(id) {
 }
 Object.assign(ACOES, {
   'fin-de': b => { v.finDe = b.dataset.q; desenhar(); }, 'fin-ver': b => verFin(b.dataset.k), 'fin-mes': b => { v.mes = b.dataset.m; desenhar(); scrollTo({ top: 0, behavior: 'smooth' }); },
-  lancar: () => abrir('Adicionar', [['novo-gasto', 'Gasto já pago'], ['novo-boleto', 'Conta, boleto ou compra parcelada'], ['nova-entrada', 'Dinheiro que entrou'], ['nova-meta', 'Meta'], ['novo-invest', 'Investimento']].map(([a, n]) => `<button class="botao leve" data-acao="${a}">${n}</button>`).join('')),
+  lancar: () => abrir('Adicionar', [['novo-gasto', 'Gasto já pago'], ['novo-boleto', 'Conta, boleto ou compra parcelada'], ['nova-entrada', 'Dinheiro que entrou'], ['novo-cartao', 'Cartão de crédito'], ['nova-meta', 'Meta'], ['novo-invest', 'Investimento']].map(([a, n]) => `<button class="botao leve" data-acao="${a}">${n}</button>`).join('')),
+  boleto: b => itens[b.dataset.id].dados.cartao ? verFatura(b.dataset.id, v.mes) : formBoleto(b.dataset.id),
+  'novo-cartao': () => formCartao(), 'editar-cartao': b => formCartao(b.dataset.id), fatura: b => verFatura(b.dataset.id, b.dataset.m), 'compra-cartao': b => formGasto(undefined, b.dataset.id),
+  'fatura-paga': b => { const { id, mes } = b.dataset, tinha = itens[id].dados.pagos?.[mes]; ACOES.pagar(b); if (tinha || itens[id].dados.pagador) verFatura(id, mes); },
+  'parar-cartao': b => { // sem compras novas, os lembretes param depois da última parcela
+    const { id } = b.dataset, d = itens[id].dados, ult = lista('gasto').filter(i => i.dados.cartao === id).map(({ dados: g }) => g.mensal ? g.ate || '9999-12' : mesMais(g.fatura, (g.vezes || 1) - 1)).sort().at(-1);
+    if (!d.parado && ult === '9999-12') return avisar('Encerre antes as cobranças de todo mês deste cartão.');
+    mudar(id, d.parado ? { parado: false, mensal: true, parcelas: 1 } : { parado: true, mensal: false, parcelas: Math.max(1, mesesEntre(d.vence, ult) + 1) }); folha.close();
+  },
+  'encerrar-assinatura': b => { const g = itens[b.dataset.id].dados; mudar(b.dataset.id, { ate: g.ate ? '' : v.mes }); folha.close(); avisar(g.ate ? 'Volta a entrar todo mês.' : 'Encerrada. As faturas passadas continuam.'); },
   'novo-gasto': () => formGasto(), gasto: b => formGasto(b.dataset.id), 'nova-entrada': () => formEntrada(), entrada: b => formEntrada(b.dataset.id),
   'nova-meta': b => formMeta(undefined, b.dataset.reserva), meta: b => formMeta(b.dataset.id), aporte: b => formAporte(b.dataset.id), 'novo-invest': () => formInvest(), invest: b => formInvest(b.dataset.id), 'ver-invest': b => verInvest(b.dataset.id),
   'apagar-guardado': b => { const id = b.dataset.id; if (!confirm('Apagar com todo o histórico? Também some do celular da outra pessoa.')) return; for (const a of aportes(id)) itens[a.id] = { ...a, dados: {}, apagado: true, versao: novoId(), sujo: true }; apagar(id); folha.close(); },
@@ -199,7 +276,20 @@ Object.assign(ACOES, {
   limites: () => { const l = itens['orcamento-' + v.finDe]?.dados.limites || {}; abrir('Limites por mês', `<form data-form="limites" data-id="${v.finDe}"><p class="dica">Deixe em branco o que não quiser acompanhar.</p>${Object.entries(CATS).map(([k, [n]]) => campoValor(n, l[k], k, '')).join('')}${rodape()}</form>`); },
 });
 Object.assign(ENVIOS, {
-  gasto(f, id) { salvar('gasto', { nome: f.nome.trim(), valor: lerValor(f.valor), data: f.data, cat: f.cat, quem: f.quem, pagador: f.pagador }, id); },
+  cartao(f, id) {
+    const fecha = +f.fecha, vence = +f.vence, limite = f.limite.trim() ? lerValor(f.limite) : 0, d = itens[id]?.dados; if (![fecha, vence].every(x => Number.isInteger(x) && x >= 1 && x <= 31)) throw 'Os dias vão de 1 a 31.';
+    if (fecha === vence) throw 'O fechamento e o vencimento são em dias diferentes.';
+    let m = d ? d.vence.slice(0, 7) : mesAgora(); while (+diaNoMes(m, vence).slice(8) !== vence) m = mesMais(m, -1);   // começa num mês que tenha esse dia
+    salvar('boleto', { valor: 0, cat: 'outros', codigo: '', mensal: true, parcelas: 1, pagos: {}, ...d, nome: f.nome.trim(), quem: f.quem, pagador: f.quem === 'casal' ? '' : f.quem, vence: diaNoMes(m, vence), cartao: { fecha, vence, limite } }, id);
+  },
+  gasto(f, id) {
+    if (f.cartao) {
+      const valor = lerValor(f.valor), mensal = f.vezes === 'mensal', vezes = mensal ? 1 : +f.vezes, d = itens[id]?.dados; if (valor < vezes) throw 'O valor é pequeno demais para esse número de parcelas.';
+      salvar('gasto', { nome: f.nome.trim(), valor, data: f.data, cat: f.cat, quem: f.quem, pagador: '', cartao: f.cartao, fatura: f.fatura, vezes, mensal, ...(mensal && d?.mensal ? { ...comValor(d, valor, f.vale, v.mes), ate: d.ate || '' } : {}) }, id);
+      return avisar(`${itens[f.cartao].dados.nome}: entrou na fatura de ${fmt(f.fatura + '-01', { month: 'long' })}.`);
+    }
+    salvar('gasto', { nome: f.nome.trim(), valor: lerValor(f.valor), data: f.data, cat: f.cat, quem: f.quem, pagador: f.pagador }, id);
+  },
   entrada(f, id) { if (f.mensal && f.ate && f.ate < f.data) throw 'O fim é antes do começo.'; salvar('entrada', { nome: f.nome.trim(), valor: lerValor(f.valor), data: f.data, quem: f.quem, mensal: !!f.mensal, ate: f.mensal ? f.ate : '', ...(f.mensal && itens[id]?.dados.mensal ? comValor(itens[id].dados, lerValor(f.valor), f.vale, v.mes) : {}) }, id); },
   meta(f, id) { salvar('meta', { nome: f.nome.trim(), alvo: lerValor(f.alvo), prazo: f.prazo, quem: f.quem, reserva: !!f.reserva, invest: f.invest || '' }, id); },
   aporte(f, id) {

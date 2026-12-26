@@ -575,4 +575,18 @@ desenhar(); sincronizar().then(limparCompras);
 document.addEventListener('visibilitychange', acordar);
 addEventListener('online', acordar);
 setInterval(acordar, 15000);
-if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
+// Versão nova: o app procura ao abrir e ao voltar para a tela, e recarrega sozinho quando nada está sendo feito
+const ocupada = () => folha.open || lig || grav || tocando || [...document.querySelectorAll('#tela input:not([type=checkbox]):not([type=radio]), #tela textarea')].some(e => e === document.activeElement || (e.value && e.value !== e.defaultValue));
+function recarregar(ir = () => location.reload()) {
+  if (ocupada()) return void setTimeout(recarregar, 4000, ir);
+  if (v.aba !== 'inicio') history.replaceState(history.state, '', '#' + v.aba);
+  ir();
+}
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  const sw = navigator.serviceWorker; let tinha = !!sw.controller;
+  sw.addEventListener('controllerchange', () => { if (tinha) recarregar(); tinha = true; });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => {
+    let vez = Date.now(); const ver = () => { if (!document.hidden && Date.now() - vez > 60000) { vez = Date.now(); r.update().catch(() => {}); } };
+    document.addEventListener('visibilitychange', ver); setInterval(ver, 600000);
+  }).catch(e => console.warn(e));
+}

@@ -1,7 +1,7 @@
 // Rede primeiro, cópia guardada quando estiver sem internet. Só arquivos do próprio app.
-const CACHE = 'casal-v29';
+const CACHE = 'casal-v30';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'tema.js', 'app.js', 'extras.js', 'chat.js', 'ligacao.js', 'inicio.js', 'album.js', 'aulas.js', 'financas.js', 'agenda.js', 'provas.js', 'validade.js', 'cantinho.js', 'ideias.js', 'barra.js', 'config.js', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png'];
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('casal-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
@@ -9,7 +9,8 @@ self.addEventListener('fetch', e => {
   const base = new URL('./', self.location).pathname;
   const relativo = url.pathname.slice(base.length) || './';
   if (e.request.method !== 'GET' || url.origin !== self.location.origin || !ARQUIVOS.includes(relativo)) return;
-  e.respondWith(fetch(e.request).then(r => {
+  // no-cache: pergunta ao site se mudou, em vez de confiar na cópia de 10 minutos do navegador
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => {
     if (r.ok) { const copia = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copia))); }
     return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));

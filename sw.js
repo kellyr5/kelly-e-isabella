@@ -1,6 +1,6 @@
 // Rede primeiro, cópia guardada quando estiver sem internet. Só arquivos do próprio app.
-const CACHE = 'casal-v27';
-const ARQUIVOS = ['./', 'index.html', 'style.css', 'tema.js', 'app.js', 'extras.js', 'chat.js', 'ligacao.js', 'inicio.js', 'album.js', 'aulas.js', 'financas.js', 'agenda.js', 'provas.js', 'validade.js', 'barra.js', 'config.js', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png'];
+const CACHE = 'casal-v28';
+const ARQUIVOS = ['./', 'index.html', 'style.css', 'tema.js', 'app.js', 'extras.js', 'chat.js', 'ligacao.js', 'inicio.js', 'album.js', 'aulas.js', 'financas.js', 'agenda.js', 'provas.js', 'validade.js', 'cantinho.js', 'ideias.js', 'barra.js', 'config.js', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('casal-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

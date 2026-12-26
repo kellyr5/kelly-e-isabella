@@ -200,7 +200,7 @@ async function copiaDeTudo(progresso) {
     'METAS\r\n' + (lista('meta').map(i => `- ${i.dados.nome}: ${reais(guardadoMeta(i))} de ${reais(i.dados.alvo)} (${NOMES[i.dados.quem]})`).join('\r\n') || '(vazio)'),
     'INVESTIMENTOS\r\n' + (lista('investimento').map(i => `- ${i.dados.nome}, ${i.dados.onde}: ${reais(valorAgora(i))} (${NOMES[i.dados.quem]})`).join('\r\n') || '(vazio)'),
     'MERCADO\r\n' + por('compra', c => `${c.comprado ? '[x]' : '[ ]'} ${c.nome}${c.qtd ? ' (' + c.qtd + ')' : ''}${itens[c.cat]?.dados.nome ? `, ${itens[c.cat].dados.nome}` : ''}${c.por in NOMES ? `, colocado por ${NOMES[c.por]}` : ''}`, 'criado'),
-    'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})${d.vence ? ', vence em ' + dia(d.vence) : ''}`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
+    'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})${d.vence ? ', vence em ' + dia(d.vence) : ''}`, 'nome'), 'DESEJOS\r\n' + por('desejo', d => `${d.nome}${d.feito ? ' (feito em ' + dia(d.feito) + ')' : ''}${d.obs ? ' | ' + d.obs : ''}`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
   arquivos.push(['dados.json', txt(JSON.stringify(Object.values(itens).filter(i => !i.apagado).map(({ id, tipo, dados }) => ({ id, tipo, dados })), null, 1))]);
   if (NUVEM) { progresso('Conversa…'); try {
     const { texto, anexos } = await todaConversa(); arquivos.push(['conversa.txt', txt(texto)]); let total = 0, fora = 0;
@@ -225,7 +225,7 @@ let copiaPronta = null;
 
 /* ---------- restaurar a cópia ---------- */
 const GRUPOS = { 'Compromissos e tarefas': ['evento', 'tarefa'], 'Aulas e presença': ['aula', 'semestre', 'presenca'], 'Finanças': ['boleto', 'gasto', 'entrada', 'meta', 'aporte', 'acerto', 'divisao', 'orcamento', 'investimento'],
-  Documentos: ['documento'], Mercado: ['compra', 'categoria'], 'Lugares, foto e preferências': ['lugar', 'capa', 'avisos', 'album', 'telefone'] };
+  Documentos: ['documento'], Mercado: ['compra', 'categoria'], 'Lugares, foto e preferências': ['lugar', 'capa', 'avisos', 'album', 'telefone'], Cantinho: ['namoro', 'desejo'] };
 async function lerZip(f) { // nome -> função que lê só aquele pedaço
   const ver = async (a, b) => new DataView(await f.slice(a, b).arrayBuffer()), rabo = Math.max(0, f.size - 65557), r = await ver(rabo, f.size); let p = r.byteLength - 22;
   while (p >= 0 && r.getUint32(p, true) !== 0x06054b50) p--; if (p < 0) throw 'Este arquivo não é uma cópia do app.';

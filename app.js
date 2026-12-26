@@ -234,7 +234,7 @@ function limparCompras() { // só com os dados em dia: a categoria pode ter muda
 /* ---------- telas ---------- */
 const v = { aba: 'inicio', dia: hoje(), mesAberto: false, filtro: 'todos', busca: '', mes: hoje().slice(0, 7) };
 const ABAS = { inicio: 'Início', agenda: 'Agenda', documentos: 'Documentos', mercado: 'Mercado', financas: 'Finanças' };
-const ORDEM = ['inicio', 'chat', 'agenda', 'aulas', 'mercado', 'financas', 'documentos', 'mapa'], NOME_ABA = k => ABAS[k] || 'Chat';   // barra lateral
+const ORDEM = ['inicio', 'chat', 'agenda', 'aulas', 'mercado', 'financas', 'documentos', 'cantinho', 'mapa'], NOME_ABA = k => ABAS[k] || 'Chat';   // barra lateral
 const cab = (n, titulo, acao, rotulo) => `<div class="cab"><span class="ic">${ic(n)}</span><h2>${titulo}</h2>${acao ? `<button class="mais" data-acao="${acao}" aria-label="${rotulo}">${ic('mais')}</button>` : ''}</div>`;
 const linhaEvento = o => `<button class="linha" data-acao="evento" data-id="${esc(o.id)}" data-dia="${o.d}"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span>
   <span class="corpo">${esc(o.e.titulo)}<small>${semana(o.d)} · ${o.f > o.d ? `até ${fmt(o.f, { day: 'numeric', month: 'short' }).replace('.', '')}` : o.e.hora ? esc(o.e.hora) + (o.e.fim ? ' às ' + esc(o.e.fim) : '') : 'Dia inteiro'}</small></span>${tag(o.e.quem)}</button>`;
@@ -343,6 +343,7 @@ function ajustarEvento() {
 }
 function formEvento(id, dia, hora) {
   if (itens[id]?.dados.prova) return formProva(id);
+  if (itens[id]?.dados.especial) return formEspecial(id);
   const e = itens[id]?.dados || { data: dia || (v.aba === 'agenda' ? v.dia : hoje()), hora, fim: hora && hora < '23:00' ? relogio(minutos(hora) + 60) : '', quem: 'casal' }, rep = e.repete;
   abrir(id ? 'Editar compromisso' : 'Novo compromisso', `<form data-form="evento" data-id="${esc(id || '')}">
     ${campo('O quê', `<input name="titulo" required maxlength="120" value="${esc(e.titulo)}">`)}

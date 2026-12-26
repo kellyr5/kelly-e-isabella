@@ -411,9 +411,11 @@ async function verDoc(id) {
     minha.outerHTML = `<div class="visor">${d.mime === 'application/pdf' ? `<iframe src="${urlAberta}" title="${esc(d.nome)}"></iframe>` : `<img src="${urlAberta}" alt="${esc(d.nome)}">`}</div><button class="botao" data-acao="compartilhar">Abrir ou compartilhar</button>`;
   } catch (e) { console.warn(e); if (minha.isConnected) minha.textContent = 'Não foi possível abrir. Verifique a internet e tente de novo.'; }
 }
+const TEMAS = { auto: 'Automático', claro: 'Claro', escuro: 'Escuro' };
 const AJUSTES = {   // cada parte: nome, situação de agora e conteúdo
   avisos: ['Notificações', () => !podeAvisar() ? 'Não funcionam neste navegador' : avisosAqui ? 'Ligadas neste celular' : 'Desligadas neste celular', () => painelAvisos()],
   aparelho: ['Este celular e a foto', () => `É de ${NOMES[eu]}`, () => `<p class="sub">Este celular é da</p><div class="seg">${['kelly', 'isabella'].map(q => `<label><input type="radio" name="eu" value="${q}" ${eu === q ? 'checked' : ''}><span>${NOMES[q]}</span></label>`).join('')}</div><button class="botao leve" data-acao="foto">Trocar a foto de vocês</button>`],
+  aparencia: ['Aparência', () => TEMAS[temaEscolhido()], () => `<div class="seg">${Object.entries(TEMAS).map(([k, n]) => `<label><input type="radio" name="tema" value="${k}" ${temaEscolhido() === k ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div><p class="dica fim">Automático segue o claro e escuro do celular. A escolha vale só para este aparelho.</p>`],
   copia: ['Cópia de segurança', () => 'Baixar tudo em um arquivo', () => painelCopia()],
   conta: ['Conta e sincronização', () => { const n = Object.values(itens).filter(i => i.sujo).length; return !NUVEM ? 'Dados só neste aparelho' : estadoSync === 'erro' ? 'Sem conexão agora' : n ? `${n} para enviar` : 'Tudo sincronizado'; },
     () => { const pend = Object.values(itens).filter(i => i.sujo).length; return `<p class="dica">${!NUVEM ? 'Desligada. Os dados estão só neste aparelho. O LEIA-ME explica como ligar.' : estadoSync === 'erro' ? 'Sem conexão com a nuvem agora. O app tenta de novo sozinho.' : pend ? `${pend} alteração(ões) para enviar.` : 'Tudo sincronizado.'}</p>
@@ -498,6 +500,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   if (e.target.form?.dataset.form === 'boleto') ajustarConta();
   if (e.target.form?.dataset.form === 'evento') ajustarEvento();
+  if (e.target.name === 'tema') { gravar('tema', e.target.value); porTema(); }
   if (e.target.id === 'busca') { v.busca = e.target.value; $('#docs').innerHTML = listaDocs(); } });
 document.addEventListener('change', e => {
   if (e.target.name === 'eu') { eu = e.target.value; gravar('eu', eu); desenhar(); }

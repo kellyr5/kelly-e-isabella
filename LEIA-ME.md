@@ -94,3 +94,4 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Cartão de crédito: é um `boleto` com `cartao: { fecha, vence, limite }`, por isso usa os mesmos lembretes. As compras são `gasto` com `cartao`, `fatura` (mês da primeira) e `vezes` ou `mensal`. O valor da fatura sai de `comprasDaFatura()`.
 - Restaurar a cópia: `abrirCopia()` em `extras.js` lê o .zip, compara com o que há no app e só traz de volta o que for escolhido.
 - Quando avisar: cada compromisso guarda `lembrar` (minutos antes); quem envia é `nuvem/10-escolher-avisos.sql`, que se roda depois do 9.
+- Claro e escuro: `tema.js` põe `data-tema` na página; as cores do escuro ficam no começo do `style.css`. A escolha (Ajustes > Aparência) vale por aparelho.

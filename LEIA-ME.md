@@ -70,3 +70,9 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 
 - Cada bloco do horário vale o número de aulas dele (2 na maioria). Passou sem marcar, conta como falta.
 - Feriados nacionais, recesso e "Não teve" ficam fora da conta. Mínimo: 75% por matéria.
+
+## Finanças e agenda
+
+- Finanças: `gasto`, `entrada`, `meta`, `aporte`, `investimento`, `divisao`, `orcamento-<quem>` e `acerto` são itens comuns, sincronizados como os outros.
+- O acerto do mês compara o que cada uma pagou com a parte que cabe a ela.
+- Agenda: `tarefa` guarda em `feitos` os dias em que foi feita. Tarefas não geram notificação; compromissos sim.

@@ -219,7 +219,7 @@ const ABAS = { inicio: 'Início', agenda: 'Agenda', documentos: 'Documentos', me
 const ORDEM = ['inicio', 'chat', 'agenda', 'aulas', 'mercado', 'financas', 'documentos', 'mapa'], NOME_ABA = k => ABAS[k] || 'Chat';   // barra lateral
 const cab = (n, titulo, acao, rotulo) => `<div class="cab"><span class="ic">${ic(n)}</span><h2>${titulo}</h2>${acao ? `<button class="mais" data-acao="${acao}" aria-label="${rotulo}">${ic('mais')}</button>` : ''}</div>`;
 const linhaEvento = o => `<button class="linha" data-acao="evento" data-id="${esc(o.id)}" data-dia="${o.d}"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span>
-  <span class="corpo">${esc(o.e.titulo)}<small>${semana(o.d)} · ${o.f > o.d ? `até ${fmt(o.f, { day: 'numeric', month: 'short' }).replace('.', '')}` : o.e.hora ? esc(o.e.hora) : 'Dia inteiro'}</small></span>${tag(o.e.quem)}</button>`;
+  <span class="corpo">${esc(o.e.titulo)}<small>${semana(o.d)} · ${o.f > o.d ? `até ${fmt(o.f, { day: 'numeric', month: 'short' }).replace('.', '')}` : o.e.hora ? esc(o.e.hora) + (o.e.fim ? ' às ' + esc(o.e.fim) : '') : 'Dia inteiro'}</small></span>${tag(o.e.quem)}</button>`;
 const linhaData = o => `<div class="linha festiva"><span class="dia">${data(o.d).getDate()}<small>${mesCurto(o.d)}</small></span><span class="corpo">${o.nome}<small>${semana(o.d)}${o.feriado ? ' · Feriado nacional' : ''}</small></span>${ic('festa')}</div>`;
 const linhaCompra = i => `<div class="linha ${i.dados.comprado ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!i.dados.comprado}" data-acao="marcar" data-id="${esc(i.id)}"><span class="check">${i.dados.comprado ? ic('check') : ''}</span>
   <span class="corpo">${esc(i.dados.nome)}</span>${i.dados.qtd ? `<small>${esc(i.dados.qtd)}</small>` : ''}${i.dados.por in NOMES ? tag(i.dados.por) : ''}</button><button class="ico" data-acao="compra" data-id="${esc(i.id)}" aria-label="Editar ${esc(i.dados.nome)}">${ic('menu')}</button></div>`;
@@ -237,19 +237,6 @@ const TELAS = {
     <section class="cartao">${cab('financas', 'Finanças', 'novo-boleto', 'Nova conta ou compra')}<p class="sub">${mesAno(hoje())}</p>${totais(boletosDoMes(hoje().slice(0, 7)))}<button class="link" data-acao="ir-financas">Ver finanças ›</button></section>
     <section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}<button class="link" data-aba="documentos">${docs ? `Ver ${docs} documento${docs > 1 ? 's' : ''} ›` : 'Guardar o primeiro documento ›'}</button></section>`;
   },
-  agenda() {
-    const d0 = data(v.dia), ini = v.mesAberto ? somaDias(iso(new Date(d0.getFullYear(), d0.getMonth(), 1, 12)), -new Date(d0.getFullYear(), d0.getMonth(), 1).getDay()) : somaDias(v.dia, -d0.getDay());
-    const fimMes = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0, 12)), n = v.mesAberto ? Math.ceil((difDias(ini, fimMes) + 1) / 7) * 7 : 7;
-    const dias = Array.from({ length: n }, (_, k) => somaDias(ini, k)), visiveis = ocorrencias(ini, dias[n - 1]), festas = new Map(comemorativas(ini, dias[n - 1]).map(x => [x.d, x.nome]));
-    let mes = '';
-    const ate = somaMeses(v.dia, 6), linhas = [...comemorativas(v.dia, ate), ...ocorrencias(v.dia, ate)].sort((a, b) => a.d.localeCompare(b.d)).map(o => { const m = mesAno(o.d), t = m === mes ? '' : `<p class="sub">${m}</p>`; mes = m; return t + (o.nome ? linhaData(o) : linhaEvento(o)); }).join('');
-    const passo = v.mesAberto ? 'mês' : 'semana';
-    return `<section class="cartao">${cab('agenda', 'Agenda', 'novo-evento', 'Novo compromisso')}
-      <div class="nav"><button data-acao="agenda-anda" data-n="-1" aria-label="Voltar ${passo}">${ic('antes')}</button><b>${mesAno(v.dia)}</b><button data-acao="agenda-anda" data-n="1" aria-label="Avançar ${passo}">${ic('depois')}</button></div>
-      <div class="grade">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<i>${x}</i>`).join('')}${dias.map(d => `<button data-acao="dia" data-dia="${d}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}${festas.has(d) ? ', ' + festas.get(d) : ''}" class="${festas.has(d) ? 'festa' : ''} ${d === v.dia ? 'sel' : ''} ${d === hoje() ? 'hoje' : ''} ${v.mesAberto && d.slice(0, 7) !== v.dia.slice(0, 7) ? 'fora' : ''} ${visiveis.some(o => o.d <= d && o.f >= d) ? 'tem' : ''}">${data(d).getDate()}</button>`).join('')}</div>
-      <div class="nav"><button data-acao="hoje">Hoje</button><button data-acao="ver-mes">${v.mesAberto ? 'Ver semana' : 'Ver mês'}</button></div></section>
-    <section class="cartao">${linhas}</section>`;
-  },
   documentos() {
     return `<section class="cartao">${cab('documentos', 'Documentos', 'novo-doc', 'Novo documento')}
       <input class="busca" id="busca" type="search" placeholder="Buscar documento" aria-label="Buscar documento" value="${esc(v.busca)}">
@@ -264,15 +251,6 @@ const TELAS = {
       ${atual ? `<p class="dica">Os próximos itens entram em ${esc(itens[atual].dados.nome)}. <button class="texto" data-acao="editar-cat" data-id="${esc(atual)}">Editar categoria</button></p>` : ''}
       <p class="sub">Para comprar · ${falta.length}</p>${grupos.map(([n, l]) => (cats.length ? `<h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>` : '') + l.map(linhaCompra).join('')).join('') || `<p class="vazio">${ok.length ? 'Tudo comprado!' : 'A lista está vazia.'}</p>`}
       ${ok.length ? `<p class="sub">Comprados · ${ok.length}</p><p class="dica">${ok.some(volta) ? 'Ao finalizar, os itens das categorias que se repetem voltam para a lista. Os outros saem.' : 'Saem da lista ao finalizar ou amanhã. Toque para desmarcar.'}</p>${ok.map(linhaCompra).join('')}<button class="botao verde" data-acao="finalizar">Finalizar compra</button>` : ''}</section>`;
-  },
-  financas() {
-    const l = boletosDoMes(v.mes);
-    return `<section class="cartao">${cab('financas', 'Finanças', 'novo-boleto', 'Nova conta ou compra')}
-      <div class="nav"><button data-acao="mes" data-n="-1" aria-label="Mês anterior">${ic('antes')}</button><b>${mesAno(v.mes + '-01')}</b><button data-acao="mes" data-n="1" aria-label="Próximo mês">${ic('depois')}</button></div>${totais(l)}
-      ${l.some(x => x.pago) ? `<p class="sub">Quem pagou neste mês</p><div class="totais"><div>${tag('kelly')}<b>${reais(pagoPor(l, 'kelly'))}</b></div><div>${tag('isabella')}<b>${reais(pagoPor(l, 'isabella'))}</b></div></div>` : ''}
-      ${l.map(x => `<div class="linha ${x.pago ? 'feito' : ''}"><button class="ico" role="checkbox" aria-checked="${x.pago}" aria-label="${esc(x.b.nome)} pago" data-acao="pagar" data-id="${esc(x.id)}"><span class="check">${x.pago ? ic('check') : ''}</span></button>
-        <button class="marca" data-acao="boleto" data-id="${esc(x.id)}"><span class="corpo">${esc(x.b.nome)}<small class="${!x.pago && x.vence < hoje() ? 'atraso' : ''}">${x.parcela ? `Parcela ${x.parcela} · ` : ''}${x.pago ? (x.pagou === 'casal' ? 'Pago pelas duas' : nomePagador(x.pagou) ? `Pago por ${nomePagador(x.pagou)}` : 'Pago') : x.vence < hoje() ? 'Venceu' : 'Vence'}${x.pago ? ' · venc.' : ''} ${fmt(x.vence, { day: '2-digit', month: '2-digit' })} · ${x.b.quem === 'casal' ? 'do casal' : `de ${NOMES[x.b.quem]}`}${x.b.mensal ? ' · todo mês' : ''}</small></span><span class="valor">${reais(x.valor)}</span></button></div>`).join('') || '<p class="vazio">Nenhuma conta neste mês.</p>'}
-      <button class="link" data-acao="novo-boleto">+ Nova conta ou compra</button></section>`;
   },
 };
 const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -326,30 +304,31 @@ function abrir(titulo, html) {
   if (!folha.open) folha.showModal();
 }
 function soltarUrl() { if (urlAberta) { URL.revokeObjectURL(urlAberta); urlAberta = null; } }
-folha.addEventListener('close', () => { if (folha.open) return; folha.innerHTML = ''; soltarUrl(); }); // o evento pode chegar depois de já ter reaberto
+folha.addEventListener('close', () => { if (!folha.open) setTimeout(() => { if (folha.open) return; folha.innerHTML = ''; soltarUrl(); }, 260); }); // o evento pode chegar depois de já ter reaberto
 folha.addEventListener('click', e => { if (e.target === folha) folha.close(); });
 const campo = (r, html) => `<label class="campo">${r}${html}</label>`;
 const campoQuem = q => `<div class="campo" role="radiogroup" aria-label="De quem">De quem<div class="seg">${Object.entries(NOMES).map(([k, n]) => `<label><input type="radio" name="quem" value="${k}" ${k === q ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`;
 const rodape = (id, extra = '') => `<p class="erro" role="alert"></p><button class="botao">Salvar</button>${id ? extra || `<button type="button" class="botao perigo" data-acao="apagar" data-id="${esc(id)}">Apagar</button>` : ''}`;
 
-function formEvento(id, dia) {
-  const e = itens[id]?.dados || { data: v.aba === 'agenda' ? v.dia : hoje(), quem: 'casal' }, rep = e.repete;
+function formEvento(id, dia, hora) {
+  const e = itens[id]?.dados || { data: dia || (v.aba === 'agenda' ? v.dia : hoje()), hora, fim: hora && hora < '23:00' ? relogio(minutos(hora) + 60) : '', quem: 'casal' }, rep = e.repete;
   abrir(id ? 'Editar compromisso' : 'Novo compromisso', `<form data-form="evento" data-id="${esc(id || '')}">
     ${campo('O quê', `<input name="titulo" required maxlength="120" value="${esc(e.titulo)}">`)}
-    <div class="dupla">${campo(rep ? 'Começa em' : 'Dia', `<input name="data" type="date" required value="${esc(e.data)}">`)}${campo('Hora (opcional)', `<input name="hora" type="time" value="${esc(e.hora)}">`)}</div>
-    <div class="dupla">${campo('Até (opcional)', `<input name="ate" type="date" value="${esc(e.ate)}">`)}${campo('Repete', `<select name="repete">${[['', 'Não'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês'], ['anual', 'Todo ano']].map(([k, n]) => `<option value="${k}" ${k === (rep || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}</div>
+    <div class="dupla">${campo(rep ? 'Começa em' : 'Dia', `<input name="data" type="date" required value="${esc(e.data)}">`)}${campo('Até o dia (opcional)', `<input name="ate" type="date" value="${esc(e.ate)}">`)}</div>
+    <div class="dupla">${campo('Das (opcional)', `<input name="hora" type="time" value="${esc(e.hora)}">`)}${campo('Às', `<input name="fim" type="time" value="${esc(e.fim)}">`)}</div>
+    <div class="dupla">${campo('Repete', `<select name="repete">${[['', 'Não'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês'], ['anual', 'Todo ano']].map(([k, n]) => `<option value="${k}" ${k === (rep || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}</div>
     ${campoQuem(e.quem)}${campo('Observação', `<textarea name="obs" rows="2" maxlength="1000">${esc(e.obs)}</textarea>`)}
     ${rodape(id, rep ? `<button type="button" class="botao leve" data-acao="pular" data-id="${esc(id)}" data-dia="${esc(dia)}">Tirar só o dia ${fmt(dia, { day: '2-digit', month: '2-digit' })}</button><button type="button" class="botao perigo" data-acao="apagar" data-id="${esc(id)}">Apagar todas as repetições</button>` : '')}</form>`);
 }
 function formBoleto(id) {
-  const b = itens[id]?.dados || { quem: 'casal', vence: v.aba === 'financas' && v.mes !== hoje().slice(0, 7) ? v.mes + '-10' : hoje() };
+  const b = itens[id]?.dados || { quem: v.aba === 'financas' ? v.finDe : 'casal', vence: v.aba === 'financas' && v.mes !== hoje().slice(0, 7) ? v.mes + '-10' : hoje() };
   const tipo = b.mensal ? 'mensal' : b.parcelas > 1 ? 'parcelada' : 'unica';
   abrir(id ? 'Editar conta' : 'Nova conta ou compra', `<form data-form="boleto" data-id="${esc(id || '')}">
     ${campo('Descrição', `<input name="nome" required maxlength="100" placeholder="Geladeira, aluguel, luz…" value="${esc(b.nome)}">`)}
     <div class="campo" role="radiogroup" aria-label="Como é o pagamento">Como é o pagamento<div class="seg">${[['unica', 'Uma vez'], ['parcelada', 'Parcelado'], ['mensal', 'Todo mês']].map(([k, n]) => `<label><input type="radio" name="tipo" value="${k}" ${k === tipo ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
     <div class="dupla">${campo('<span id="rotulo-valor"></span>', `<input name="valor" required inputmode="decimal" placeholder="0,00" value="${b.valor != null ? (b.valor / 100).toFixed(2).replace('.', ',') : ''}">`)}<label class="campo" id="campo-parcelas">Parcelas<input name="parcelas" type="number" inputmode="numeric" min="2" max="120" value="${b.parcelas > 1 ? b.parcelas : 2}"></label></div>
     <p class="dica" id="conta-parcela"></p>
-    ${campo('<span id="rotulo-vence"></span>', `<input name="vence" type="date" required value="${esc(b.vence)}">`)}${campoQuem(b.quem)}
+    ${campo('<span id="rotulo-vence"></span>', `<input name="vence" type="date" required value="${esc(b.vence)}">`)}${campoQuem(b.quem)}${campoCat(b.cat)}
     ${campo('Quem paga', `<select name="pagador">${[['', 'Perguntar ao marcar como pago'], ...PAGADORES].map(([k, n]) => `<option value="${k}" ${k === (b.pagador || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
     ${campo('Código de barras ou Pix (opcional)', `<textarea name="codigo" rows="2" maxlength="600">${esc(b.codigo)}</textarea>`)}
     ${b.codigo ? '<button type="button" class="botao leve" data-acao="copiar">Copiar código</button>' : ''}${rodape(id)}</form>`);
@@ -428,7 +407,6 @@ const ACOES = {
   'novo-doc': () => formDoc(), doc: b => formDoc(b.dataset.id), 'ver-doc': b => verDoc(b.dataset.id), compra: b => formCompra(b.dataset.id),
   'ir-mercado': () => { irPara('mercado'); $('#item').focus(); }, 'ir-financas': () => { v.mes = hoje().slice(0, 7); irPara('financas'); },
   dia: b => { v.dia = b.dataset.dia; desenhar(); }, hoje: () => { v.dia = hoje(); desenhar(); }, 'ver-mes': () => { v.mesAberto = !v.mesAberto; desenhar(); },
-  'agenda-anda': b => { v.dia = v.mesAberto ? somaMeses(v.dia, +b.dataset.n) : somaDias(v.dia, 7 * b.dataset.n); desenhar(); },
   mes: b => { v.mes = somaMeses(v.mes + '-01', +b.dataset.n).slice(0, 7); desenhar(); },
   filtro: b => { v.filtro = b.dataset.f; desenhar(); },
   cat: b => { gravar('cat', b.dataset.id); desenhar(); }, 'nova-cat': () => formCategoria(), 'editar-cat': b => formCategoria(b.dataset.id),
@@ -484,7 +462,8 @@ const ENVIOS = {
   async entrar(f) { try { await autenticar('password', { email: f.email.trim(), password: f.senha }); } catch (e) { throw e.status ? 'E-mail ou senha incorretos.' : 'Sem conexão. Tente de novo.'; } desenhar(); sincronizar(); },
   evento(f, id) {
     if (f.ate && f.ate < f.data) throw 'A data final é antes do começo.';
-    salvar('evento', { titulo: f.titulo.trim(), data: f.data, hora: f.hora, ate: f.ate > f.data ? f.ate : '', repete: f.repete, quem: f.quem, obs: f.obs.trim(), excecoes: itens[id]?.dados.excecoes || [] }, id);
+    if (f.fim && !(f.ate > f.data) && (!f.hora || f.fim <= f.hora)) throw 'O término precisa ser depois do começo.';
+    salvar('evento', { titulo: f.titulo.trim(), data: f.data, hora: f.hora, fim: f.ate > f.data ? '' : f.fim, ate: f.ate > f.data ? f.ate : '', repete: f.repete, quem: f.quem, obs: f.obs.trim(), excecoes: itens[id]?.dados.excecoes || [] }, id);
   },
   boleto(f, id) {
     const valor = centavos(f.valor); if (!(valor > 0)) throw 'Digite um valor válido, por exemplo 129,90.';
@@ -496,7 +475,7 @@ const ENVIOS = {
       const [a1, m1] = antigo.vence.split('-').map(Number), [a2, m2] = f.vence.split('-').map(Number), k = (a2 - a1) * 12 + m2 - m1;
       pagos = Object.fromEntries(Object.entries(pagos).map(([m, q]) => [somaMeses(m + '-01', k).slice(0, 7), q]));
     }
-    salvar('boleto', { nome: f.nome.trim(), valor, vence: f.vence, mensal, parcelas, pagador: f.pagador, quem: f.quem, codigo: f.codigo.trim(), pagos }, id);
+    salvar('boleto', { nome: f.nome.trim(), valor, vence: f.vence, mensal, parcelas, pagador: f.pagador, quem: f.quem, cat: f.cat, codigo: f.codigo.trim(), pagos }, id);
   },
   async documento(f, id) {
     if (id) return mudar(id, { nome: f.nome.trim(), quem: f.quem });

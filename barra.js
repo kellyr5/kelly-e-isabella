@@ -1,14 +1,44 @@
 'use strict';
-/* Barra lateral: gaveta no celular; em telas largas fica fixa e encolhe para só os ícones. */
-const barra = $('#barra'), telaLarga = matchMedia('(min-width:900px)');
+/* Barra lateral e movimentos. Em telas largas a barra fica fixa e encolhe; no celular é uma gaveta. */
+const barra = $('#barra'), telaLarga = matchMedia('(min-width:760px)'), calmo = matchMedia('(prefers-reduced-motion:reduce)');
 document.body.classList.toggle('barra-curta', !!ler('barraCurta', false));
-ACOES.barra = () => {
-  if (telaLarga.matches) gravar('barraCurta', document.body.classList.toggle('barra-curta')), desenhar();
-  else if (!barra.open) barra.showModal();
-};
+ACOES.barra = () => { if (!telaLarga.matches && !barra.open) barra.showModal(); };
+ACOES.recolher = () => { if (telaLarga.matches) gravar('barraCurta', document.body.classList.toggle('barra-curta')); };   // no celular o toque já fecha a gaveta
 barra.addEventListener('click', e => { if (barra.open && (e.target === barra || e.target.closest('button'))) barra.close(); });
 telaLarga.addEventListener('change', () => barra.close());
-let arrasto = null;   // arrastar para a esquerda fecha
-barra.addEventListener('touchstart', e => { arrasto = e.touches[0].clientX; }, { passive: true });
-barra.addEventListener('touchmove', e => { if (barra.open && arrasto !== null && arrasto - e.touches[0].clientX > 50) { arrasto = null; barra.close(); } }, { passive: true });
+
+// Troca de tela e de período: o conteúdo entra pelo lado de onde vem
+function deslizar(n) { if (!calmo.matches) animar($('.agenda') ? [$('#ag-rola,.ag-mes')] : $('#tela').children, `translateX(${n * 28}px)`); }
+// o botão flutuante fica parado
+function animar(l, de) { for (const e of l) if (e && !e.classList.contains('flutua')) e.animate([{ opacity: .2, transform: de }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.05,.7,.1,1)' }); }
+const irSemMovimento = irPara;
+irPara = function (aba) {
+  const antes = v.aba; irSemMovimento(aba);
+  if (antes !== aba && !calmo.matches) animar($('#tela').children, 'translateY(10px)');
+};
+const mudarMes = ACOES.mes; ACOES.mes = b => { mudarMes(b); deslizar(+b.dataset.n); };
+const diaDaAula = ACOES['aula-dia']; ACOES['aula-dia'] = b => { diaDaAula(b); deslizar(+b.dataset.n); };
+
+// Gestos: na agenda, arrastar para o lado muda o período; nas outras telas, para a direita abre o menu
+let gestoLado = null;
+document.addEventListener('touchstart', e => {
+  const t = e.touches[0]; gestoLado = null;
+  if (e.touches.length > 1 || folha.open || barra.open || ['chat', 'mapa'].includes(v.aba) || document.body.classList.contains('sem-abas') || e.target.closest('input,select,textarea,.desliza,.cats,.carrossel,.sub-abas,#ligacao')) return;
+  gestoLado = { x: t.clientX, y: t.clientY, em: Date.now() };
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!gestoLado) return; const t = e.changedTouches[0], x = t.clientX - gestoLado.x, y = t.clientY - gestoLado.y, rapido = Date.now() - gestoLado.em < 700; gestoLado = null;
+  if (!rapido || Math.abs(x) < 60 || Math.abs(x) < Math.abs(y) * 2) return;
+  if (v.aba === 'agenda') andarAgenda(x < 0 ? 1 : -1); else if (x > 0) ACOES.barra();
+}, { passive: true });
+// Puxar a gaveta para a esquerda, ou a folha para baixo pelo topo, fecha acompanhando o dedo
+function arrastaFecha(el, eixo, sinal, pode) {
+  let p = null, d = 0;
+  el.addEventListener('touchstart', e => { p = el.open && e.touches.length === 1 && pode(e) ? e.touches[0]['client' + eixo] : null; d = 0; }, { passive: true });
+  el.addEventListener('touchmove', e => { if (p === null) return; d = Math.max(0, (e.touches[0]['client' + eixo] - p) * sinal); if (d > 8) { el.style.transition = 'none'; el.style.transform = `translate${eixo}(${d * sinal}px)`; } }, { passive: true });
+  const fim = () => { if (p === null) return; p = null; el.style.transition = el.style.transform = ''; if (d > 80) el.close(); };
+  el.addEventListener('touchend', fim); el.addEventListener('touchcancel', fim);
+}
+arrastaFecha(barra, 'X', -1, () => !telaLarga.matches);
+arrastaFecha(folha, 'Y', 1, e => folha.scrollTop <= 0 && !!e.target.closest('.folha>.cab:first-child'));
 desenhar(); pintarAbas();

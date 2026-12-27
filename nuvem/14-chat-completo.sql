@@ -60,6 +60,14 @@ begin
   end if;
 end $$;
 
+-- O aviso no celular diz "Figurinha" em vez de "Foto"
+create or replace function privado.ao_escrever() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  perform privado.avisar(privado.outra(new.autor), privado.nome(new.autor),
+    concat_ws(' ', case when new.anexo->>'figurinha' = 'true' then '💟 Figurinha' else case new.anexo->>'tipo' when 'imagem' then '📷 Foto' when 'video' then '🎥 Vídeo' when 'audio' then '🎤 Áudio' when 'arquivo' then '📎 Arquivo' end end, nullif(left(new.texto, 140), '')), 'chat', 'chat');
+  return null;
+exception when others then raise warning 'chat: %', sqlerrm; return null; end $$;
+
 revoke execute on all functions in schema privado from public, anon, authenticated;
 revoke execute on function public.chat_vivo(timestamptz, timestamptz, text, boolean), public.chat_editar(text, text), public.chat_apagar(text[]), public.chat_reagir(text, text) from public, anon;
 grant execute on function public.chat_vivo(timestamptz, timestamptz, text, boolean), public.chat_editar(text, text), public.chat_apagar(text[]), public.chat_reagir(text, text) to authenticated;

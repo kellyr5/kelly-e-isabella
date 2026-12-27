@@ -44,7 +44,7 @@ const htmlEmojis = acao => [...(recentes().length ? [['Recentes', null]] : []), 
 function painelEmojis(abrirPainel) {
   const p = $('#emojis'); if (!p) return; const l = $('#msgs'), noFim = l.scrollHeight - l.scrollTop - l.clientHeight < 80;
   p.hidden = !abrirPainel; const b = $('#botao-emoji'); b.innerHTML = ic(abrirPainel ? 'teclado' : 'carinha'); b.setAttribute('aria-label', abrirPainel ? 'Voltar ao teclado' : 'Emojis');
-  if (abrirPainel) { $('#texto').blur(); p.innerHTML = htmlEmojis('poe-emoji'); p.scrollTop = 0; } if (noFim) l.scrollTop = l.scrollHeight; acertar();
+  if (abrirPainel) { $('#texto').blur(); arrumando = false; pintarPainel(true); } if (noFim) l.scrollTop = l.scrollHeight; acertar();
 }
 document.addEventListener('focusin', e => { if (e.target.id === 'texto' && !$('#emojis').hidden && matchMedia('(pointer:coarse)').matches) painelEmojis(false); });
 
@@ -66,7 +66,7 @@ function perguntarApagar(ids) {
   abrir(l.length > 1 ? `Apagar ${l.length} mensagens?` : 'Apagar mensagem?', `${minhas ? '<button class="botao perigo" data-acao="apaga-todas">Apagar para as duas</button>' : ''}<button class="botao leve" data-acao="apaga-mim">Apagar para mim</button><button class="botao leve" data-acao="fechar">Cancelar</button><p class="dica fim">“Para mim” some só neste celular.</p>`); folha.ids = l.map(m => m.id);
 }
 async function apagarMsgs(ids) {
-  const anexos = ids.map(id => acharMsg(id)?.anexo).filter(Boolean); desmarcar();
+  const anexos = ids.map(id => acharMsg(id)?.anexo).filter(a => a && !a.figurinha); desmarcar();
   try {
     if (novoAqui()) { await rpc('chat_apagar', { ids }); for (const id of ids) { const m = acharMsg(id); if (m) Object.assign(m, { texto: '', anexo: null, resposta: null, reacoes: {}, editada: false, apagada: true }); } }
     else for (const id of ids) { await nuvem(`/rest/v1/mensagens?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }); conversa = conversa.filter(m => m.id !== id); }
@@ -97,7 +97,7 @@ async function buscarTexto(q) {
 }
 function irBusca(p) { if (!busca?.l.length) return; busca.k = Math.max(0, Math.min(busca.l.length - 1, busca.k + p)); $('#busca-n').textContent = `${busca.k + 1} de ${busca.l.length}`; verCitada(busca.l[busca.k].id); }
 const linhaMsg = m => `<button type="button" class="linha achada" data-acao="ir-msg" data-id="${esc(m.id)}"><span class="corpo"><small>${m.de === eu ? 'Você' : NOMES[m.de]}, ${fmt(iso(new Date(m.em)), { day: '2-digit', month: '2-digit', year: '2-digit' })} às ${hm(m.em)}</small>${esc(citar(m).t)}</span></button>`;
-const ABAS_MIDIA = { midia: ['Fotos e vídeos', 'anexo->>tipo=in.(imagem,video)'], arquivos: ['Arquivos', 'anexo->>tipo=eq.arquivo'], links: ['Links', comTexto('http')] };
+const ABAS_MIDIA = { midia: ['Fotos e vídeos', 'anexo->>tipo=in.(imagem,video)&anexo->>figurinha=is.null'], arquivos: ['Arquivos', 'anexo->>tipo=eq.arquivo'], links: ['Links', comTexto('http')] };
 async function verGaleria(k = 'midia') {
   abrir('Mídia, links e arquivos', `<div class="chips">${Object.entries(ABAS_MIDIA).map(([x, [n]]) => `<button data-acao="galeria-chat" data-k="${x}" aria-pressed="${x === k}">${n}</button>`).join('')}</div><div id="achados"><p class="vazio">Abrindo…</p></div>`); const el = $('#achados', folha);
   try {

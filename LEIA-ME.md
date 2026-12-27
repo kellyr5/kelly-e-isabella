@@ -101,3 +101,4 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Aulas que não são toda semana (`cada`, `desde`, `datas`) e carga horária (`carga`, 1 aula = 1 hora): o aviso de presença usa `nuvem/13-aulas-que-nao-sao-toda-semana.sql`, que se roda depois do 12.
 - `leitor.js` mostra os PDFs dentro do app com o PDF.js 5.4.530 (pasta `pdf/`, licença Apache 2.0). Ao trocar a versão do PDF.js, mude também `LEITOR` no `sw.js`.
 - Chat completo (`conversa.js`: reações, editar, apagar para as duas, entregue, digitando, busca, fixar) usa `nuvem/14-chat-completo.sql`, que se roda depois do 13. Sem ele o chat funciona como antes.
+- Figurinhas (`figurinhas.js`): vão como anexo `imagem` com `figurinha: true`; o arquivo fica em `chat/fig-<hash>` e é compartilhado entre mensagens, por isso nunca é apagado junto com uma mensagem.

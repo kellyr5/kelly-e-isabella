@@ -38,7 +38,7 @@ const comLinks = t => { // links e o jeito de destacar do WhatsApp: *negrito* _i
 const soEmoji = t => /^(?:\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*)*|[\u{1F1E6}-\u{1F1FF}]{2}){1,3}$/u.test(t);
 const minSeg = s => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const tamanho = b => b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`;
-const ROTULO = { imagem: 'Foto', video: 'Vídeo', audio: 'Áudio', arquivo: 'Arquivo' };
+const ROTULO = { imagem: 'Foto', video: 'Vídeo', audio: 'Áudio', arquivo: 'Arquivo' }, rotuloDe = a => a.figurinha ? 'Figurinha' : ROTULO[a.tipo];
 
 TELAS.chat = () => `<div class="chat"><div class="chat-topo"><button class="volta-chat" data-acao="sair-chat" aria-label="Voltar">${ic('antes')}<span class="av ${outraPessoa()}">${NOMES[outraPessoa()][0]}</span></button><button class="quem-chat" data-acao="menu-chat"><h2>${NOMES[outraPessoa()]}</h2><small id="status" role="status"></small></button>
     <button class="ico" data-acao="ligar-video" aria-label="Chamada de vídeo">${ic('video')}</button><button class="ico" data-acao="ligar-voz" aria-label="Chamada de voz">${ic('telefone')}</button><button class="ico" data-acao="menu-chat" aria-label="Opções da conversa">${ic('menu')}</button></div>
@@ -83,6 +83,7 @@ function htmlAnexo(m) {
   if (a.tipo === 'audio') { const o = Array.isArray(a.onda) && a.onda.length ? a.onda.slice(0, 60).map(x => Math.max(1, Math.min(15, +x || 1))) : Array(40).fill(2), d = o.map((x, k) => `M${k * 4 + 1.5} ${16 - x}v${2 * x}`).join(''), svg = `<svg viewBox="0 0 ${o.length * 4 - 1} 32" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
     return `<div class="som" data-som="${id}"><span class="av ${m.de in NOMES ? m.de : ''}">${NOMES[m.de]?.[0] || ''}<em>${ic('microfone')}</em></span><button type="button" data-acao="tocar" data-id="${id}" aria-label="Ouvir áudio">${ic('tocar')}</button><span class="onda">${svg}<span class="feita">${svg}</span></span><button type="button" class="veloz" data-acao="velocidade" aria-label="Velocidade do áudio" hidden></button><small>${minSeg(a.dur)}</small></div>`; }
   if (a.tipo === 'arquivo') return `<button type="button" class="arquivo" data-acao="ver-midia" data-id="${id}">${ic('arquivo')}<span>${esc(a.nome || 'Arquivo')}<small>${tamanho(a.tam)}</small></span></button>`;
+  if (a.figurinha) return `<button type="button" class="figurinha" data-acao="ver-fig" data-id="${id}" aria-label="Figurinha"><img alt="" data-foto="${id}"></button>`;
   const w = +a.w || 4, h = +a.h || 3, prop = Math.max(.6, Math.min(1.9, w / h)), mini = /^data:image\/jpeg;base64,[\w+/=]+$/.test(a.mini || '') ? a.mini : '';
   return `<button type="button" class="midia" style="aspect-ratio:${prop}" data-acao="ver-midia" data-id="${id}" aria-label="Abrir ${a.tipo === 'video' ? 'vídeo' : 'foto'}">${a.tipo === 'imagem' ? `<img alt="Foto" data-foto="${id}">` : `${mini ? `<img alt="" src="${mini}">` : ''}<span class="play">${ic('tocar')}</span><em>${minSeg(a.dur)} · ${tamanho(a.tam)}</em>`}</button>`;
 }
@@ -102,7 +103,7 @@ function pintarChat(descer) {
     dia = d; antesDe = m.de;
     const rodapeMsg = m.erro ? `não foi enviada <button data-acao="reenviar" data-id="${id}">tentar de novo</button> <button data-acao="descartar-msg" data-id="${id}">descartar</button>`
       : `${marcada(m.id) ? `<i class="sinal estrela" role="img" aria-label="marcada">${ic('estrela')}</i> ` : ''}${m.editada ? 'editada ' : ''}${hm(m.em)}${minha && !m.apagada ? sinalDe(estadoMsg(m)) : ''}`;
-    const reacoes = htmlReacoes(m), emojao = !m.anexo && !m.resposta && soEmoji(m.texto || '');
+    const reacoes = htmlReacoes(m), emojao = m.anexo ? !!m.anexo.figurinha && !m.resposta : !m.resposta && soEmoji(m.texto || '');
     const corpo = `<div class="msg ${minha ? 'minha ' + eu : ''} ${m.anexo ? 'com-anexo' : ''} ${ponta ? 'ponta' : ''} ${reacoes ? 'reagida' : ''} ${emojao ? 'emojao' : ''} ${m.apagada ? 'apagada' : ''}">${ponta && !emojao ? '<svg class="bico" viewBox="0 0 8 13" aria-hidden="true"><path d="M8 0v13L.600 2.200C-.300 1 .300 0 1.800 0z"/></svg>' : ''}${m.apagada ? `<span>${ic('proibido')}${minha ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</span>` : `${htmlCita(m.resposta)}${htmlAnexo(m)}${m.texto ? `<span>${comLinks(m.texto)}</span>` : ''}`}${reacoes}`;
     novos.push([m.id, `${corpo}<small>${rodapeMsg}</small></div>`, corpo, rodapeMsg]);
   }
@@ -150,7 +151,7 @@ function enviarFila() {
   return filaOcupada ??= (async () => {
     for (let m; (m = proxima());) {
       try {
-        if (m.anexo) {
+        if (m.anexo && !m.anexo.figurinha) {   // a figurinha já está na nuvem
           const a = await arqLer(m.anexo.caminho); if (!a) throw Object.assign(new Error('arquivo sumiu'), { status: 400 });
           if (a.pendente) {
             await nuvem(`/storage/v1/object/documentos/${m.anexo.caminho}`, { method: 'POST', headers: { 'Content-Type': mimeSeguro(m.anexo), 'x-upsert': 'true' }, body: a.blob });
@@ -327,7 +328,7 @@ function descartarAudio() { if (grav) pararAudio(false); }
 
 /* ---------- responder e selecionar ---------- */
 let respondendo = null; const selecionadas = new Set();
-const citar = m => ({ id: m.id, de: m.de, t: m.apagada ? 'Mensagem apagada' : [...`${m.anexo ? ROTULO[m.anexo.tipo] + ' ' : ''}${m.texto}`.trim()].slice(0, 140).join('') });
+const citar = m => ({ id: m.id, de: m.de, t: m.apagada ? 'Mensagem apagada' : [...`${m.anexo ? rotuloDe(m.anexo) + ' ' : ''}${m.texto}`.trim()].slice(0, 140).join('') });
 const htmlCita = r => r && r.de in NOMES ? `<button type="button" class="cita ${r.de}" data-acao="ver-citada" data-id="${esc(String(r.id))}"><b>${r.de === eu ? 'Você' : NOMES[r.de]}</b><span>${esc(String(r.t || ''))}</span></button>` : '';
 function responder(m) {
   if (m?.apagada) m = null; if (m && editando) editar(null);
@@ -401,7 +402,7 @@ Object.assign(ACOES, {
   'sel-copiar': async () => { const t = marcadas().map(m => m.texto).filter(Boolean).join('\n'); try { await navigator.clipboard.writeText(t); avisar('Copiado.'); desmarcar(); } catch { avisar('Não consegui copiar.'); } },
   'ver-citada': b => verCitada(b.dataset.id),
   reenviar: b => { const m = acharMsg(b.dataset.id); if (m) delete m.erro; gravar('aEnviar', aEnviar); pintarChat(); buscarChat(); },
-  'descartar-msg': b => { const m = acharMsg(b.dataset.id); aEnviar = aEnviar.filter(x => x !== m); gravar('aEnviar', aEnviar); if (m?.anexo) arqApagar(m.anexo.caminho); pintarChat(); },
+  'descartar-msg': b => { const m = acharMsg(b.dataset.id); aEnviar = aEnviar.filter(x => x !== m); gravar('aEnviar', aEnviar); if (m?.anexo && !m.anexo.figurinha) arqApagar(m.anexo.caminho); pintarChat(); },
   anexar: () => abrir('Enviar', `<div class="opcoes anexos">${[['camera', 'Tirar foto', 'tirar-foto'], ['video', 'Gravar vídeo', 'filmar'], ['galeria', 'Galeria', 'galeria'], ['arquivo', 'Documento', 'mandar-arquivo'], ['lugar', 'Localização', 'mandar-lugar']].map(([i, n, a]) => `<button data-acao="${a}">${ic(i)}${n}</button>`).join('')}</div><p class="dica">Até 50 MB por arquivo. As fotos são reduzidas para enviar mais rápido.</p>`),
   'tirar-foto': () => escolher({ accept: 'image/*', capture: 'environment' }, previa), filmar: () => escolher({ accept: 'video/*', capture: 'environment' }, previa),
   galeria: () => escolher({ accept: 'image/*,video/*', multiple: true }, previa), 'mandar-arquivo': () => escolher({ multiple: true }, previa),
@@ -419,7 +420,7 @@ Object.assign(ACOES, {
 async function todaConversa() { // para a cópia de segurança
   const l = [];
   for (let p = 0; ; p += 500) { const x = await (await nuvem(`/rest/v1/mensagens?${colunas()}&order=em,id&limit=500&offset=${p}`)).json(); l.push(...x); if (x.length < 500) break; }
-  return { anexos: l.filter(m => m.anexo), texto: '\uFEFF' + l.map(m => `${new Date(m.em).toLocaleString('pt-BR')}  ${NOMES[m.de]}: ${m.resposta ? `(respondendo "${m.resposta.t}") ` : ''}${m.anexo ? `[${ROTULO[m.anexo.tipo]}] ` : ''}${m.apagada ? 'Mensagem apagada' : m.texto}${m.editada ? ' (editada)' : ''}${Object.values(m.reacoes || {}).length ? ` [${Object.values(m.reacoes).join(' ')}]` : ''}`).join('\r\n') };
+  return { anexos: l.filter((m, k) => m.anexo && (!m.anexo.figurinha || l.findIndex(x => x.anexo?.caminho === m.anexo.caminho) === k)), texto: '\uFEFF' + l.map(m => `${new Date(m.em).toLocaleString('pt-BR')}  ${NOMES[m.de]}: ${m.resposta ? `(respondendo "${m.resposta.t}") ` : ''}${m.anexo ? `[${rotuloDe(m.anexo)}] ` : ''}${m.apagada ? 'Mensagem apagada' : m.texto}${m.editada ? ' (editada)' : ''}${Object.values(m.reacoes || {}).length ? ` [${Object.values(m.reacoes).join(' ')}]` : ''}`).join('\r\n') };
 }
 document.addEventListener('submit', e => { if (grav && e.target.matches('.escrever')) { e.preventDefault(); e.stopPropagation(); pararAudio(true); } }, true);
 document.addEventListener('input', e => { if (e.target.id === 'texto') { e.target.form.classList.toggle('tem-texto', !!e.target.value.trim()); e.target.style.height = 'auto'; e.target.style.height = Math.min(120, e.target.scrollHeight + 2) + 'px'; } });

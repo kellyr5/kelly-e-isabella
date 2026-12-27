@@ -222,7 +222,8 @@ const verMidia = async m => {
     const url = await midiaUrl(a), blob = await midiaBlob(a); if (!minha.isConnected) return; urlAberta = URL.createObjectURL(blob);
     const ext = (a.mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('quicktime', 'mov').replace(/[^a-z0-9]/gi, '');
     arquivoAberto = new File([blob], a.nome ? a.nome.replace(/[\\/:*?"<>|]/g, '-') : `${ROTULO[a.tipo]} ${iso(new Date(m.em))}.${ext}`, { type: mimeSeguro(a) });
-    minha.outerHTML = `${a.tipo === 'arquivo' ? `<p class="dica">${esc(a.nome)} · ${tamanho(a.tam)}</p>` : `<div class="visor">${a.tipo === 'video' ? `<video src="${url}" controls autoplay playsinline></video>` : `<img src="${url}" alt="Foto">`}</div>`}<button class="botao" data-acao="baixar">Salvar no celular</button><button class="botao leve" data-acao="compartilhar">Compartilhar</button>`;
+    minha.outerHTML = `${a.tipo === 'arquivo' ? `<p class="dica">${esc(a.nome)} · ${tamanho(a.tam)}</p>${a.mime === 'application/pdf' ? visorPdf(a.nome) : ''}` : `<div class="visor">${a.tipo === 'video' ? `<video src="${url}" controls autoplay playsinline></video>` : `<img src="${url}" alt="Foto">`}</div>`}<button class="botao" data-acao="baixar">Salvar no celular</button><button class="botao leve" data-acao="compartilhar">Compartilhar</button>`;
+    if (a.tipo === 'arquivo' && a.mime === 'application/pdf') mostrarPdf(blob);
   } catch (e) { console.warn(e); if (minha.isConnected) minha.textContent = 'Não foi possível abrir. Verifique a internet e tente de novo.'; }
 };
 

@@ -412,7 +412,8 @@ async function verDoc(id) {
     urlAberta = URL.createObjectURL(blob);
     const ext = d.mime === 'application/pdf' ? 'pdf' : (d.mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
     arquivoAberto = new File([blob], `${d.nome.replace(/[\\/:*?"<>|]/g, '-')}.${ext}`, { type: d.mime });
-    minha.outerHTML = `<div class="visor">${d.mime === 'application/pdf' ? `<iframe src="${urlAberta}" title="${esc(d.nome)}"></iframe>` : `<img src="${urlAberta}" alt="${esc(d.nome)}">`}</div><button class="botao" data-acao="compartilhar">Abrir ou compartilhar</button>`;
+    minha.outerHTML = `${ext === 'pdf' ? visorPdf(d.nome) : `<div class="visor"><img src="${urlAberta}" alt="${esc(d.nome)}"></div>`}<div class="dupla"><button class="botao" data-acao="compartilhar">Compartilhar</button><button class="botao leve" data-acao="baixar">Salvar no celular</button></div>`;
+    if (ext === 'pdf') mostrarPdf(blob);
   } catch (e) { console.warn(e); if (minha.isConnected) minha.textContent = 'Não foi possível abrir. Verifique a internet e tente de novo.'; }
 }
 const TEMAS = { auto: 'Automático', claro: 'Claro', escuro: 'Escuro' };

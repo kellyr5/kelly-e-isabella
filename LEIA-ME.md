@@ -99,3 +99,4 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Validade dos documentos: `validade.js` guarda `vence` e `lembrar` (dias antes); quem avisa é `nuvem/12-validade-dos-documentos.sql`, que se roda depois do 11.
 - Cantinho: `cantinho.js` (tempo juntas, datas especiais, lista de desejos) e `ideias.js` (ideias prontas para sortear). Não precisa de SQL.
 - Aulas que não são toda semana (`cada`, `desde`, `datas`) e carga horária (`carga`, 1 aula = 1 hora): o aviso de presença usa `nuvem/13-aulas-que-nao-sao-toda-semana.sql`, que se roda depois do 12.
+- `leitor.js` mostra os PDFs dentro do app com o PDF.js 5.4.530 (pasta `pdf/`, licença Apache 2.0). Ao trocar a versão do PDF.js, mude também `LEITOR` no `sw.js`.

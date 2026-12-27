@@ -386,3 +386,5 @@ button,input,select,label{touch-action:manipulation}dialog{overscroll-behavior:c
 #casa-mercado .linha{padding:2px 0;min-height:52px}#casa-mercado .desliza .linha{padding-right:12px}#casa-mercado .sub{margin-bottom:0}.capa:has(.mono){aspect-ratio:8/5}.capa .mono{font-size:60px}
 #horario .linha>svg{width:18px;height:18px;color:var(--suave);flex:none}#horario .grupo{margin:18px 0 0}#horario>.botao.leve{margin-top:20px}
 .resumo .recado.carga{color:var(--suave)!important;font-weight:400!important}[data-se="0"] .dupla{align-items:end;margin-top:8px}[data-se="0"] .dupla>*{margin:0;min-height:52px;height:52px}
+.visor.pdf{display:block;place-items:normal;border:1px solid var(--linha);overflow:auto;overscroll-behavior:contain;padding:0}.visor.pdf>.vazio{padding:32px 20px}.pagina{width:calc(100% * var(--z,1));background:#fff;color:#38333e;overflow:hidden}.pagina+.pagina{margin-top:10px}.pagina canvas{display:block;width:100%;height:100%}
+.pdf-barra{display:flex;align-items:center;gap:8px;margin-top:8px}.pdf-barra[hidden]{display:none}.pdf-barra small{flex:1;color:var(--suave);font-variant-numeric:tabular-nums}.pdf-barra .ico:disabled{opacity:.35}

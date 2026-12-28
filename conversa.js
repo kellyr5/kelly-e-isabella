@@ -52,13 +52,13 @@ document.addEventListener('focusin', e => { if (e.target.id === 'texto' && !$('#
 let editando = null;
 const podeEditar = m => novoAqui() && m?.de === eu && !m.apagada && !!m.texto && Date.now() - new Date(m.em) < MAX_EDITAR && conversa.some(x => x.id === m.id);
 function editar(m) {
-  responder(null); const t = $('#texto'); if (!m) { if (editando) { editando = null; t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+  responder(null); const t = $('#texto'); if (!m) { if (editando) { editando = null; t.value = ler('rascunho', ''); t.dispatchEvent(new Event('input', { bubbles: true })); } return; }
   editando = m.id; const el = $('#citacao'); el.hidden = false; el.innerHTML = `<div class="cita ${eu}"><b>Editar mensagem</b><span>${esc(m.texto)}</span></div><button type="button" class="ico" data-acao="sem-citar" aria-label="Cancelar edição">${ic('fechar')}</button>`;
   t.value = m.texto; t.dispatchEvent(new Event('input', { bubbles: true })); t.focus();
 }
 async function salvarEdicao(texto) {
   const id = editando, m = acharMsg(id), antes = m?.texto; if (!m || texto === antes) return editar(null); m.texto = texto; m.editada = true; editar(null); pintarChat();
-  try { if (await rpc('chat_editar', { id, texto }) === false) { m.texto = antes; avisar('Só dá para editar até 15 minutos depois de enviar.'); } } catch (e) { m.texto = antes; semBanco(e); }
+  try { if (await rpc('chat_editar', { id, texto }) === false) { m.texto = antes; avisar('Só dá para editar até 15 minutos depois de enviar.'); } } catch (e) { m.texto = antes; semBanco(e); if (noChat() && !editando && podeEditar(m)) { editar(m); $('#texto').value = texto; } }   // o que foi escrito não se perde
   pintarChat(); buscarChat();
 }
 function perguntarApagar(ids) {

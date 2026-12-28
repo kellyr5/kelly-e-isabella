@@ -306,20 +306,6 @@ Object.assign(ACOES, {
     try { const c = await gps(); await rpc('minha_posicao', { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy) }); vista.seguir = true; await buscarMapa(); avisar('Posição atualizada.'); }
     catch (e) { console.warn(e); avisar(e.code === 1 ? 'Permita a localização para este app nos ajustes do celular.' : 'Não consegui atualizar sua posição.'); } finally { b.disabled = false; }
   },
-  'avisos-on': async b => {
-    b.disabled = true;
-    try {
-      if (await Notification.requestPermission() !== 'granted') { avisar('As notificações estão bloqueadas nos ajustes do celular.'); return; }
-      const reg = await navigator.serviceWorker.ready, { chave } = await (await fetch(`${FUNCAO}/chave`)).json();
-      const bytes = Uint8Array.from(atob(chave.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-      await (await reg.pushManager.getSubscription())?.unsubscribe();
-      const s = (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes })).toJSON();
-      await rpc('avisos_ligar', { endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth });
-      avisosAqui = true; avisar('Notificações ligadas.'); if (folha.open) ajustes();
-    } catch (e) { console.warn(e); avisar('Não consegui ligar as notificações. Tente de novo.'); } finally { b.disabled = false; }
-  },
-  'avisos-off': async () => { await desligarAvisos(); if (folha.open) ajustes(); },
-  'avisos-teste': async () => { try { await rpc('avisos_teste'); avisar('Enviado. Deve chegar em alguns segundos.'); } catch { avisar('Não consegui enviar o teste.'); } },
   copia: async b => {
     b.disabled = true; b.textContent = 'Preparando…';
     try {

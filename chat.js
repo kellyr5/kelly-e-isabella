@@ -139,7 +139,7 @@ function aoRolar() {
   if (selecionadas.size) posicionarReacoes();
 }
 function selo() {
-  const lido = ler('lido', ''), n = eu ? conversa.filter(m => m.de !== eu && m.em > lido && !m.apagada).length : 0, s = $('#selo');
+  const lido = ler('lido', ''), n = eu ? conversa.filter(m => m.de !== eu && m.em > lido && !m.apagada && !escondidas.has(m.id)).length : 0, s = $('#selo');
   s.hidden = !n; s.textContent = n > 9 ? '9+' : n; $('#abrir-chat').setAttribute('aria-label', n ? `Chat, ${n} não lidas` : 'Chat');
 }
 async function fecharAvisos(tag) { try { for (const n of await (await navigator.serviceWorker?.getRegistration())?.getNotifications({ tag }) || []) n.close(); } catch { /* sem suporte */ } }
@@ -208,6 +208,7 @@ function buscarChat() {
   })().finally(() => { chatOcupado = null; });
 }
 function porNaFila(texto, anexo) {
+  if (editando) editar(null);
   aEnviar.push({ id: novoId(), de: eu, texto, em: new Date().toISOString(), ...(anexo && { anexo }), ...(respondendo && { resposta: respondendo }) }); gravar('aEnviar', aEnviar); responder(null); primeiraNova = null; abrindo = false; fazendoAte = 0; pintarChat(true);
   Promise.all([chatOcupado, filaOcupada]).then(buscarChat).then(() => filaOcupada).then(buscarChat);
 }

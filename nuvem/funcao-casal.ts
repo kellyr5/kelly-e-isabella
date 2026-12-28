@@ -29,7 +29,7 @@ async function avisar(req: Request) {
   const r = await Promise.all(destinos.map(async (d) => {
     try {
       await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify({ titulo, corpo, tag, aba }),
-        { vapidDetails: { subject: 'https://kellyr5.github.io/kelly-e-isabella/', ...k }, TTL: tag === 'chamada' ? 60 : 86400, urgency: 'high', timeout: 10000 });
+        { vapidDetails: { subject: 'https://kellyr5.github.io/kelly-e-isabella/', ...k }, TTL: 3600, urgency: 'high', timeout: 10000 });
       return 'ok';
     } catch (e) {
       const c = (e as { statusCode?: number }).statusCode;

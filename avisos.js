@@ -17,8 +17,12 @@ async function manterAvisos() { // o Android pode trocar o registro sozinho; ao 
 setInterval(manterAvisos, 10000); addEventListener('load', () => setTimeout(manterAvisos, 1500)); document.addEventListener('visibilitychange', manterAvisos);
 
 const comoLiberar = () => ehIphone ? 'Abra os Ajustes do iPhone, entre em Notificações, toque em Kelly e Isabella e permita.' : 'Segure o ícone do app, toque em Informações do app, depois em Notificações, e permita. Se não houver essa opção, faça o mesmo no Chrome.';
+const lembrarCopia = () => { // uma vez por mês, e só quando já há o que guardar
+  const u = ultimaCopia(), usados = Object.values(itens).filter(i => !i.apagado).length; if (!NUVEM || usados < 10 || ler('copia-depois', '') > hoje() || (u && somaDias(u, 30) > hoje())) return '';
+  return `<section class="cartao lembrete" id="lembra-copia"><h2>Guardem uma cópia de tudo</h2><p class="dica">${u ? `A última foi em ${fmt(u, { day: 'numeric', month: 'long' })}.` : 'Nenhuma foi feita ainda.'} Se algo acontecer com a nuvem, nada se perde.</p><div class="dupla"><button class="botao" data-acao="ir-copia">Fazer agora</button><button class="botao leve" data-acao="copia-depois">Agora não</button></div></section>`;
+};
 const inicioSemAviso = TELAS.inicio;
-TELAS.inicio = () => (avisosConferidos && podeAvisar() && !avisosAqui && ler('avisos-depois', '') <= hoje() ? `<section class="cartao" id="sem-avisos"><h2>Este celular não recebe avisos</h2><p class="dica">${Notification.permission === 'denied' ? `As notificações estão bloqueadas. ${comoLiberar()}` : 'Ligue para saber quando chegar mensagem, chamada ou compromisso.'}</p><div class="dupla">${Notification.permission === 'denied' ? '' : '<button class="botao" data-acao="avisos-on">Ligar</button>'}<button class="botao leve" data-acao="avisos-depois">Agora não</button></div></section>` : '') + inicioSemAviso();
+TELAS.inicio = () => (avisosConferidos && podeAvisar() && !avisosAqui && ler('avisos-depois', '') <= hoje() ? `<section class="cartao lembrete" id="sem-avisos"><h2>Este celular não recebe avisos</h2><p class="dica">${Notification.permission === 'denied' ? `As notificações estão bloqueadas. ${comoLiberar()}` : 'Ligue para saber quando chegar mensagem, chamada ou compromisso.'}</p><div class="dupla">${Notification.permission === 'denied' ? '' : '<button class="botao" data-acao="avisos-on">Ligar</button>'}<button class="botao leve" data-acao="avisos-depois">Agora não</button></div></section>` : lembrarCopia()) + inicioSemAviso();
 
 /* ---------- teste que mostra onde para ---------- */
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.chegou === 'teste') esperandoTeste?.(true); });
@@ -51,5 +55,6 @@ Object.assign(ACOES, {
     } catch (e) { console.warn(e); avisar('Não consegui ligar as notificações. Verifique a internet e tente de novo.'); } finally { b.disabled = false; }
   },
   'avisos-off': async () => { gravar('avisos-off', true); gravar('avisos-depois', '9999'); await desligarSemMarca(); if (folha.open) ajustes(); },
-  'avisos-teste': () => { testarAvisos(); }, 'avisos-depois': () => { gravar('avisos-depois', somaDias(hoje(), 14)); desenhar(); },
+  'avisos-teste': () => { testarAvisos(); }, 'ir-copia': () => ajustes('copia'), 'copia-depois': () => { gravar('copia-depois', somaDias(hoje(), 7)); desenhar(); },
+  'avisos-depois': () => { gravar('avisos-depois', somaDias(hoje(), 14)); desenhar(); },
 });

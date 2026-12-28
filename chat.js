@@ -19,7 +19,7 @@ Object.assign(DESENHOS, {
 let conversa = ler('conversa', []), aEnviar = ler('aEnviar', []), temMais = false, erroChat = false, chatOcupado = null, filaOcupada = null, comAnexo = true;
 let leu = ler('leu', ''), marquei = '', semLeituraAte = 0;   // até onde a outra leu; até onde já avisei que li
 let semRespostaAte = 0;   // banco ainda sem a coluna das respostas: tenta de novo depois
-let semNovoAte = 0, entregue = ler('entregue', ''), recebi = '', daOutra = {}, ultimaMexida = '', fazendoAte = 0;   // reações, edição, entregue e digitando: precisam do nuvem/14
+let semNovoAte = 0, entregue = ler('entregue', ''), recebi = '', daOutra = {}, ultimaMexida = '', baixadaAte = '', baixeiEm = 0, fazendoAte = 0;   // reações, edição, entregue e digitando: precisam do nuvem/14
 const novoAqui = () => Date.now() >= semNovoAte, escondidas = new Set(ler('escondidas', [])), outras = new Map();   // outras: achadas na busca, fora da tela
 let abrindo = false, lidoAoAbrir = '', primeiraNova = null, velocidade = ler('velocidade', 1);
 const comResposta = () => Date.now() >= semRespostaAte;
@@ -187,22 +187,26 @@ async function vivo() { // até onde li e recebi, o que estou fazendo; devolve o
       if (ultimaMexida && conversa.length > PAGINA) { const l = await (await nuvem(`/rest/v1/mensagens?${colunas()}&mexida=gt.${encodeURIComponent(ultimaMexida)}&order=em,id&limit=200`)).json(), novas = new Map(l.map(m => [m.id, m])); conversa = conversa.map(m => novas.get(m.id) || m); }
       ultimaMexida = r.mexida;
     }
+    return true;
   } catch (e) { if (e.status === 404) semNovoAte = Date.now() + 60000; else { daOutra = {}; console.warn('vivo', e); } }
 }
 function buscarChat() {
   if (!NUVEM || !sessao) return Promise.resolve();
   return chatOcupado ??= (async () => {
     const antes = JSON.stringify([conversa, aEnviar, temMais, erroChat, leu, entregue]);
-    try {
-      const fila = enviarFila(); if (!aEnviar.some(m => m.anexo && !m.enviado && !m.erro)) await fila;   // um vídeo subindo não segura a conversa
+    // Nada mudou desde a última vez que baixei: só confere a situação. A cada 30 s baixa de qualquer jeito, por garantia.
+    const emDia = () => conversa.length && ultimaMexida && ultimaMexida === baixadaAte && !erroChat && !aEnviar.length && Date.now() - baixeiEm < 30000;
+    const pular = novoAqui() && emDia() && await vivo() && emDia();
+    if (!pular) try {
+      const sabia = ultimaMexida, fila = enviarFila(); if (!aEnviar.some(m => m.anexo && !m.enviado && !m.erro)) await fila;   // um vídeo subindo não segura a conversa
       const idas = new Set(aEnviar.filter(m => m.enviado).map(m => m.id));
       const novas = (await (await nuvem(`/rest/v1/mensagens?${colunas()}&order=em.desc,id.desc&limit=${PAGINA}`)).json()).reverse();
       const velhas = novas.length === PAGINA ? conversa.filter(m => m.em < novas[0].em) : [];
       if (!velhas.length) temMais = novas.length === PAGINA;
-      conversa = [...velhas, ...novas]; erroChat = false; gravar('conversa', novas);
+      conversa = [...velhas, ...novas]; erroChat = false; gravar('conversa', novas); baixadaAte = sabia; baixeiEm = Date.now();
       if (idas.size) { aEnviar = aEnviar.filter(m => !idas.has(m.id)); gravar('aEnviar', aEnviar); }
     } catch (e) { if (e.status === 400 && novoAqui()) semNovoAte = Date.now() + 60000; else if (e.status === 400 && comResposta()) semRespostaAte = Date.now() + 60000; else if (e.status === 400 && comAnexo) comAnexo = false; else erroChat = true; console.warn('chat', e); }   // banco ainda sem a parte de mídia
-    if (!erroChat) await vivo(); else daOutra = {};
+    if (pular) ; else if (!erroChat) await vivo(); else daOutra = {};
     pintarStatus();
     if (JSON.stringify([conversa, aEnviar, temMais, erroChat, leu, entregue]) !== antes) { if (noChat()) pintarChat(); selo(); }
   })().finally(() => { chatOcupado = null; });

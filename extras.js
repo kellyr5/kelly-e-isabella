@@ -222,6 +222,7 @@ async function copiaDeTudo(progresso) {
   return { zip: new File([fazerZip(arquivos)], `Kelly e Isabella ${hoje()}.zip`, { type: 'application/zip' }), faltou };
 }
 let copiaPronta = null;
+const ultimaCopia = () => itens['ultima-copia'] && !itens['ultima-copia'].apagado ? itens['ultima-copia'].dados.em : '';   // vale para as duas: uma cópia por mês basta
 
 /* ---------- restaurar a cópia ---------- */
 const GRUPOS = { 'Compromissos e tarefas': ['evento', 'tarefa'], 'Aulas e presença': ['aula', 'semestre', 'presenca'], 'Finanças': ['boleto', 'gasto', 'entrada', 'meta', 'aporte', 'acerto', 'divisao', 'orcamento', 'investimento'],
@@ -314,8 +315,9 @@ Object.assign(ACOES, {
     } catch (e) { console.warn(e); b.disabled = false; b.textContent = 'Baixar cópia de tudo'; avisar('Não consegui montar a cópia.'); }
   },
   'copia-salvar': async () => {
-    if (navigator.canShare?.({ files: [copiaPronta] })) { try { await navigator.share({ files: [copiaPronta] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    const a = document.createElement('a'), u = URL.createObjectURL(copiaPronta); a.href = u; a.download = copiaPronta.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    const anota = () => { salvar('copia', { em: hoje(), quem: eu }, 'ultima-copia'); avisar('Cópia feita. Guarde o arquivo em lugar seguro.'); };
+    if (navigator.canShare?.({ files: [copiaPronta] })) { try { await navigator.share({ files: [copiaPronta] }); return anota(); } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'), u = URL.createObjectURL(copiaPronta); a.href = u; a.download = copiaPronta.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); anota();
   },
 });
 const painelCopia = () => '<p class="dica">Um arquivo com tudo, inclusive os documentos. Ele não tem senha: guarde em lugar seguro.</p><div><button class="botao leve" data-acao="copia">Baixar cópia de tudo</button></div><p class="sub">Restaurar</p><p class="dica">Traz de volta o que foi apagado por engano, a partir de um arquivo baixado aqui.</p><button class="botao leve" data-acao="restaurar">Escolher o arquivo da cópia</button>';

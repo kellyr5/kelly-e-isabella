@@ -468,3 +468,8 @@ button,input,select,label{touch-action:manipulation}dialog{overscroll-behavior:c
 /* remédios no início: um lado de cada vez */
 .paginas{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;align-items:flex-start;gap:16px;overscroll-behavior-x:contain}.paginas::-webkit-scrollbar{display:none}.paginas>div{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
 #casa-remedios .seg-abas{margin:6px 0 4px}#casa-remedios .seg-abas button{min-height:44px;font-size:15px}#casa-remedios .linha{border-top:1px solid var(--linha)}#casa-remedios .paginas>div>.linha:first-child{border-top:0}
+/* início: partes que abrem e fecham */
+.dobra{padding-block:4px}.dobra>h2{margin:0;font:inherit}.dobra>h2>button{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;text-align:left}.dobra>h2 span{flex:1;min-width:0;font:600 19px/1.25 var(--serifa)}.dobra>h2 small{display:block;font:400 14px/1.35 system-ui,sans-serif;color:var(--suave);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dobra>h2 small.atraso{color:var(--alerta);font-weight:600}
+.dobra>h2 svg{width:20px;height:20px;flex:none;color:var(--suave);transform:rotate(90deg);transition:transform .18s}.dobra>h2 [aria-expanded=true] svg{transform:rotate(-90deg)}.dobra-corpo{padding-bottom:6px}.dobra-corpo[hidden]{display:none}.dobra-corpo>.link{min-height:44px;margin-top:4px}
+#tela>.dobra{margin-bottom:10px}#hoje .dobra-corpo>.linha:first-child{border-top:0}
+@media (prefers-reduced-motion:reduce){.dobra>h2 svg{transition:none}}

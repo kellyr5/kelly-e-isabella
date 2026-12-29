@@ -51,18 +51,20 @@ function pedirLembrete(q, l) {
   return `<p class="dica">${prox ? `Se ${n} não marcar o das ${esc(prox.hora)}, o botão para lembrar aparece aqui.` : `${n} já tomou todos de hoje.`}</p>`;
 }
 // Na tela inicial, antes do Mercado: os meus e os da outra lado a lado, trocando com o dedo ou pelos nomes
-function cartaoRemedios(depois) {
-  const lados = [eu, outraDe(eu)], h = hoje(), vale = q => remediosDe(q).some(i => !i.dados.fim || i.dados.fim >= h); if (!lados.some(vale)) return '';
+function parteRemedios(depois) {
+  const lados = [eu, outraDe(eu)], h = hoje(), vale = q => remediosDe(q).some(i => !i.dados.fim || i.dados.fim >= h);
   const lado = q => {
     const meu = q === eu, l = dosesDo(q, h).filter(x => !x.antes), falta = l.filter(x => !x.feito), foi = l.filter(x => x.feito), nomes = [...new Set(foi.map(x => x.r.nome))].join(', ');
     return `<div role="group" aria-label="${meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`}">${falta.slice(0, 4).map(linhaDose).join('')}${falta.length > 4 ? `<p class="dica">e mais ${falta.length - 4}</p>` : ''}
       ${foi.length ? `<div class="linha"><span class="tomou" aria-hidden="true">${ic('check')}</span><span class="corpo">${falta.length ? `Já ${foi.length === 1 ? 'tomado' : 'tomados'}: ${foi.length} de ${l.length}` : 'Tudo tomado hoje'}<small>${esc(nomes)}</small></span></div>` : ''}
       ${l.length ? '' : `<p class="vazio">${vale(q) ? 'Nenhum remédio para hoje.' : meu ? 'Você ainda não colocou remédios.' : `${NOMES[q]} ainda não colocou remédios.`}</p>`}${meu ? depois : falta.length ? pedirLembrete(q, l) : ''}</div>`;
   };
-  return `<section class="cartao" id="casa-remedios">${cabIr('Remédios', 'remedios')}<div class="seg-abas" role="group" aria-label="De quem">${lados.map((q, k) => `<button data-acao="rem-lado" data-n="${k}" aria-pressed="${k === (v.remLado || 0)}">${k ? NOMES[q] : 'Meus'}</button>`).join('')}</div><div class="paginas" id="rem-lados">${lados.map(lado).join('')}</div></section>`;
+  const conta = q => { const l = dosesDo(q, h).filter(x => !x.antes); return l.length ? `${l.filter(x => x.feito).length} de ${l.length}` : ''; }, a = conta(eu), b = conta(lados[1]), atraso = lados.some(q => dosesAtrasadas(q).length);
+  return { forte: atraso, resumo: a || b ? [a && `Você tomou ${a}`, b && `${NOMES[lados[1]]}, ${b}`].filter(Boolean).join('. ') : lados.some(vale) ? 'Nenhum para hoje' : 'Nenhum cadastrado',
+    corpo: `<div class="seg-abas" role="group" aria-label="De quem">${lados.map((q, k) => `<button data-acao="rem-lado" data-n="${k}" aria-pressed="${k === (v.remLado || 0)}">${k ? NOMES[q] : 'Meus'}</button>`).join('')}</div><div class="paginas" id="rem-lados">${lados.map(lado).join('')}</div>` };
 }
 document.addEventListener('scroll', e => { // o nome aceso acompanha o dedo
-  if (e.target.id !== 'rem-lados') return; const k = Math.round(e.target.scrollLeft / e.target.clientWidth); if (k === (v.remLado || 0)) return;
+  if (e.target.id !== 'rem-lados' || !e.target.clientWidth) return; const k = Math.round(e.target.scrollLeft / e.target.clientWidth); if (k === (v.remLado || 0)) return;
   v.remLado = k; e.target.parentElement.querySelectorAll('[data-acao=rem-lado]').forEach((b, n) => b.setAttribute('aria-pressed', n === k));
 }, true);
 // Na tela inicial, dentro de "Hoje": só o que está na hora, o meu e, se passou meia hora, o que a outra não marcou

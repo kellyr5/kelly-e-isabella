@@ -53,7 +53,7 @@ if (performance.getEntriesByType('navigation')[0]?.type === 'reload' && eu && !(
   let l = null; try { l = JSON.parse(sessionStorage.getItem('lugar')); } catch { /* começa no Início */ }
   if (l && l.aba in TELAS) {
     if (l.em === hoje()) Object.assign(v, l.v);
-    if (l.aba !== 'inicio') irSemMovimento(l.aba); else { desenhar(); const p = $('#rem-lados'); if (p && v.remLado) p.scrollLeft = v.remLado * p.clientWidth; }
+    if (l.aba !== 'inicio') irSemMovimento(l.aba); else desenhar();
     if (l.y && l.aba !== 'chat') addEventListener('load', () => requestAnimationFrame(() => { if (v.aba === l.aba && scrollY === 0) scrollTo(0, l.y); }));
   }
 }

@@ -1,11 +1,11 @@
-:root{--tinta:#17141a;--acao:#5a4a70;--fundo:#f1f1f4;--cartao:#fff;--texto:#232027;--suave:#6c6873;--linha:#e7e6eb;
+:root{--tinta:#17141a;--acao:#26232b;--fundo:#f1f1f4;--cartao:#fff;--texto:#232027;--suave:#6c6873;--linha:#e7e6eb;
 --kelly:#2563c9;--kelly-f:#dbe8fb;--kelly-t:#174a96;--isabella:#c93a32;--isabella-f:#fbdfdc;--isabella-t:#98231c;--casal:#6d3fa0;--casal-f:#efe7f8;--verde:#2f7a4b;
 --serifa:"New York",ui-serif,"Iowan Old Style",Georgia,serif;color-scheme:light;
 --acao-l:var(--acao);--kelly-l:var(--kelly);--isabella-l:var(--isabella);--casal-l:var(--casal);--pagina:#fff;--leve:#f1f1f4;--campo:#fff;--alto:#fff;--borda:#d3d1d9;--calha:#e3e1e8;--alerta:#b3261e;--perigo:#a1243f;--perigo-f:#fbe6ea;
 --conversa:#ebe5ee;--veu:#ffffffe0;--minha-k:#e6d8f5;--minha-i:#cfece8;--minha-t:#5d5866;--lida:#0b6fc2;--cita:#00000012;--foi:#22653a;--faltou:#8f4100;--conta:#6b4700;--conta-f:#fdf0d2;--esq-f:#fff8e6;--sim:#17502c;--sim-f:#cdebd5;--nao:#6e2c00;--nao-f:#ffcf9e;--livre:#1f5a35;--livre-f:#d8efdf;--livre-b:#8fcaa2}
 /* escuro: tema.js põe data-tema na raiz, pela escolha em Ajustes ou pelo celular */
-:root[data-tema=escuro]{color-scheme:dark;--tinta:#1d1924;--fundo:#110f14;--cartao:#221e29;--pagina:#17141b;--leve:#322d3b;--campo:#1a171f;--alto:#54496a;--calha:#2b2634;--texto:#f0edf3;--suave:#aea7b8;--linha:#38323f;--borda:#5d5668;
---acao:#75609a;--acao-l:#cdb8ec;--kelly-l:#8fb8ff;--kelly-f:#1d3358;--kelly-t:#b5d0ff;--isabella-l:#ff9d95;--isabella-f:#4f2523;--isabella-t:#ffc0ba;--casal:#8356b8;--casal-l:#d0b0f2;--casal-f:#3a2b4e;--alerta:#ff9d95;--perigo:#ffb0bf;--perigo-f:#4c2430;
+:root[data-tema=escuro]{color-scheme:dark;--tinta:#1d1924;--fundo:#110f14;--cartao:#212025;--pagina:#17141b;--leve:#312f36;--campo:#1a171f;--alto:#4d4a54;--calha:#2a282f;--texto:#f0edf3;--suave:#aea7b8;--linha:#37353c;--borda:#5d5668;
+--acao:#55525b;--acao-l:#f0edf3;--kelly-l:#8fb8ff;--kelly-f:#1d3358;--kelly-t:#b5d0ff;--isabella-l:#ff9d95;--isabella-f:#4f2523;--isabella-t:#ffc0ba;--casal:#8356b8;--casal-l:#d0b0f2;--casal-f:#3a2b4e;--alerta:#ff9d95;--perigo:#ffb0bf;--perigo-f:#4c2430;
 --conversa:#141118;--veu:#2b2634e6;--minha-k:#43345c;--minha-i:#1f4845;--minha-t:#c6bfd0;--lida:#7cc0ff;--cita:#ffffff14;--foi:#86d3a0;--faltou:#ffb27a;--conta:#ffdc94;--conta-f:#463715;--esq-f:#2f2718;--sim:#b3e6c3;--sim-f:#1f4a2e;--nao:#ffd0a6;--nao-f:#623210;--livre:#a5dbb7;--livre-f:#18291f;--livre-b:#3c6b4e}
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -363,7 +363,7 @@ button,input,select,label{touch-action:manipulation}dialog{overscroll-behavior:c
 .marcas{display:flex;flex-wrap:wrap;gap:6px}.marcas label{position:relative}.marcas input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}
 .marcas span{display:flex;align-items:center;min-height:46px;padding:0 14px;border-radius:16px;background:var(--leve)}.marcas input:checked+span{background:var(--acao);color:#fff}.marcas input:checked+span::before{content:"✓";margin-right:6px}.marcas input:focus-visible+span{outline:2px solid var(--acao-l);outline-offset:2px}#sem-aviso{margin-top:6px}
 /* escuro: barras e linhas finas precisam de mais luz; o mapa claro ofuscaria à noite */
-[data-tema=escuro] :is(.barras u,.barra-meta.ref i){background:#a68dcb}[data-tema=escuro] :is(.barra-freq i,.barra-meta i){background:#4fae76}[data-tema=escuro] .barra-meta.ruim i{background:#f0675c}
+[data-tema=escuro] :is(.barras u,.barra-meta.ref i){background:#c9c5cf}[data-tema=escuro] :is(.barra-freq i,.barra-meta i){background:#4fae76}[data-tema=escuro] .barra-meta.ruim i{background:#f0675c}
 [data-tema=escuro] #camada img{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88)}[data-tema=escuro] #mapa{background:#24222a}
 [data-tema=escuro] #ligacao{background:#17141a}[data-tema=escuro] dialog::backdrop{background:#000000b3}[data-tema=escuro] #aviso{background:#4a4357}
 .evolucao .base{stroke:var(--linha)}.evolucao polyline{stroke:var(--acao-l)}.evolucao circle{fill:var(--acao-l);stroke:var(--cartao)}
@@ -491,3 +491,16 @@ button,input,select,label{touch-action:manipulation}dialog{overscroll-behavior:c
 .dobra>h2>button{gap:14px;min-height:64px}.dobra>h2 span{font:600 16.5px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.ico-parte{flex:none;display:grid;place-items:center;width:24px;color:var(--texto)}.dobra>h2 .ico-parte svg,.dobra>h2 [aria-expanded=true] .ico-parte svg{width:23px;height:23px;color:inherit;transform:none}
 .faixa{padding-top:14px}.faixa>b{font:500 19px/1.25 var(--serifa);color:#fff;margin:0}.sub-livre{display:block;font-size:14px;color:#d2cdd8;margin-top:1px}.fios{display:block;width:calc(100% + 14px);margin:8px -7px 0;overflow:visible}.fios path{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .fios path.kelly{stroke:#7fb0ff}.fios path.isabella{stroke:#ff8b82}.fios rect.casal{fill:#e4e0ea}.fios .vao{fill:#fff;opacity:.2}.fios .antes{fill:var(--tinta);opacity:.55}.fios .ja{fill:#fff;stroke:var(--tinta);stroke-width:3}.fios text{font:500 11.5px system-ui,sans-serif;text-anchor:middle}.fios text.kelly{fill:#a9caff}.fios text.isabella{fill:#ffaba4}.faixa .horas{margin:2px 0 0}
+/* linhas do tempo livre: grossas; no próximo tempo livre as duas viram uma só, branca e cheia; compromisso das duas é o anel */
+.fios path{stroke-width:5}.fios .vao{fill:#fff;opacity:1}.fios rect.casal{fill:var(--tinta);stroke:#fff;stroke-width:2.5}.fios .ja{stroke-width:4}
+
+/* o estilo do início nas outras abas: uma cor neutra, títulos retos, cantos firmes; cor só para dizer de quem é, estado ou atraso */
+.cartao{border-radius:16px;margin-bottom:12px}.cab h2,.fin-volta h2{font:620 17.5px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.titulo h2{font:650 24px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.ag-do-dia h2{font-size:17px}.barra-topo b{font:620 17.5px system-ui,sans-serif}
+.botao{min-height:50px;border-radius:12px}.cab .mais{background:var(--leve);color:var(--texto);border-radius:12px;width:44px;height:44px;position:relative}.cab .mais::after{content:"";position:absolute;inset:-2px}
+.seg-abas{border-radius:14px;padding:3px}.seg-abas button{border-radius:11px}.chips button,.cats button,.presenca button,.seg span,.marcas span,#ag-visao{border-radius:12px}.chips button,.cats button{min-height:44px;padding-inline:14px}
+.mais.verde,.botao.verde{background:var(--acao)}.escrever .mais.verde{background:var(--verde)}
+.proxima,.faixa-mes,.juntas-ha{border-radius:20px}.faixa-mes .rotulo,.juntas-ha .marco{color:#d2cdd8}
+.item.evento{background:var(--f);color:var(--t);box-shadow:inset 4px 0 0 var(--c);padding-left:11px}.item.aula{background:var(--pagina);box-shadow:inset 4px 0 0 var(--c),inset 0 0 0 1px var(--borda)}
+.ag-col .livre{background:repeating-linear-gradient(135deg,var(--leve) 0 5px,transparent 5px 10px)}.ag-col .livre small{color:var(--suave)}.quem-ag .livre i{background:repeating-linear-gradient(135deg,var(--suave) 0 2px,var(--leve) 2px 4px)}
+#folha{border-radius:20px 20px 0 0}@media (min-width:640px){#folha{border-radius:20px}}#folha:has(.cheio,.vitrine){border-radius:0}
+.quem-ag button{border-radius:11px}.flutua{border-radius:18px}#tela>.add{border-radius:16px}#tela>.add .mais{border-radius:12px}#mapa .ico,#mapa button{border-radius:12px}.barra-meta.ref::after{box-shadow:0 0 0 1.5px var(--cartao)}

@@ -35,7 +35,7 @@ const inicioSemAlbum = TELAS.inicio;
 TELAS.inicio = () => {
   const html = inicioSemAlbum(); if (!montarCarrossel()) return html;
   const fim = html.indexOf('</button>') + 9, para = ler('fotos-paradas', false);   // a capa é o primeiro botão da tela
-  return `<div class="capa"><div id="lugar-album"></div></div>${html.slice(fim).replace('</p>', `</p>${semMovimento() ? '' : `<button class="ico" id="passar-fotos" data-acao="passar-fotos" aria-label="${para ? 'Passar as fotos sozinhas' : 'Parar de passar as fotos'}">${ic(para ? 'tocar' : 'pausar')}</button>`}`)}`;
+  return `<div class="capa"><div id="lugar-album"></div>${semMovimento() ? '' : `<button id="passar-fotos" data-acao="passar-fotos" aria-label="${para ? 'Passar as fotos sozinhas' : 'Parar de passar as fotos'}"><span>${ic(para ? 'tocar' : 'pausar')}</span></button>`}</div>${html.slice(fim)}`;
 };
 const desenharSemAlbum = desenhar;
 desenhar = function () {
@@ -56,7 +56,7 @@ ACOES['passar-fotos'] = () => { gravar('fotos-paradas', !ler('fotos-paradas', fa
 let vitrine = null;
 function verFotos(n) {
   const doAlbum = !!$('.carrossel'), l = doAlbum ? carrossel.ordem : [itens.capa?.dados?.foto].filter(Boolean); if (!l.length) return;
-  abrir('<span id="qual-foto" role="status"></span>', `<div class="vitrine" id="vitrine" tabindex="0" role="group" aria-label="Fotos em tela cheia">${l.map(() => '<div></div>').join('')}</div>${l.length > 1 ? `<div class="passa"><button class="ico" data-acao="foto-passa" data-n="-1" aria-label="Foto anterior">${ic('antes')}</button><button class="ico" data-acao="foto-passa" data-n="1" aria-label="Próxima foto">${ic('depois')}</button></div>` : ''}`);
+  abrir('<span id="qual-foto" role="status"></span>', `<div class="vitrine" id="vitrine" tabindex="0" role="group" aria-label="Fotos em tela cheia">${l.map(() => '<div></div>').join('')}</div><div class="passa">${l.length > 1 ? `<button class="ico" data-acao="foto-passa" data-n="-1" aria-label="Foto anterior">${ic('antes')}</button><button class="ico" data-acao="foto-passa" data-n="1" aria-label="Próxima foto">${ic('depois')}</button>` : ''}<button class="trocar" data-acao="foto">${ic('galeria')}Trocar</button></div>`);
   const no = $('#vitrine'); vitrine = { no, l, n: -1, doAlbum }; no.addEventListener('scroll', () => porNaVitrine(Math.round(no.scrollLeft / no.clientWidth)), { passive: true });
   no.scrollLeft = n * no.clientWidth; porNaVitrine(n);
 }

@@ -44,12 +44,13 @@ TELAS.remedios = () => {
       ${devendo ? `<button class="botao" data-acao="lembrar-remedio">Lembrar ${NOMES[q]}</button>` : ''}${meu && !rs.length ? '<button class="botao" data-acao="novo-remedio">Colocar um remédio</button>' : ''}</section>
     ${rs.length ? `<section class="cartao">${cab('remedios', meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`, meu ? 'novo-remedio' : '', 'Novo remédio')}${vale.map(linhaRemedio).join('')}${fim.length ? `<p class="sub">Terminados</p>${fim.map(linhaRemedio).join('')}` : ''}${meu ? '<p class="dica fim">O aviso pode atrasar alguns minutos. Para remédio de horário rígido, use também o despertador do celular.</p>' : ''}</section>` : ''}`;
 };
-// Na tela inicial: o que ainda falta hoje e, se passou meia hora, o que a outra não marcou
-function remediosNoInicio() {
-  const falta = dosesDo(eu, hoje()).filter(x => !x.feito && !x.antes), o = outraDe(eu), dela = dosesDo(o, hoje()).filter(x => !x.feito && x.falta >= 30);
-  if (!falta.length && !dela.length) return '';
-  return `<section class="cartao" id="remedios-hoje">${cabIr('Remédios', 'remedios')}${falta.map(linhaDose).join('')}${dela.length ? `<button class="linha porta" data-acao="rem-outra"><span class="corpo">${NOMES[o]} ainda não marcou<small>${dela.map(x => `${esc(x.r.nome)}, ${esc(x.hora)}`).join(' · ')}</small></span>${ic('depois')}</button>` : ''}</section>`;
+// Na tela inicial, dentro de "Hoje": a dose no meio do dia e, se passou meia hora, o que a outra não marcou
+const dosesAtrasadas = q => dosesDo(q, hoje()).filter(x => !x.feito && x.falta >= 30);
+function linhaDoseHoje(x) {
+  const passou = !x.feito && x.falta >= 30, sub = x.feito ? quandoTomou(x) : `${esc(x.hora)}${passou ? ', passou da hora' : x.falta >= 0 ? ', está na hora' : ''}`;
+  return `<div class="linha dose ${x.feito ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!x.feito}" data-acao="tomei" data-id="${esc(x.i.id)}" data-dia="${x.d}" data-hora="${esc(x.hora)}"><span class="check">${x.feito ? ic('check') : ''}</span><span class="corpo">${esc(x.r.nome)}${x.r.dose ? `, ${esc(x.r.dose)}` : ''}<small class="${passou ? 'atraso' : ''}">${sub}</small></span></button><button class="ico" data-acao="rem-meus" aria-label="Ver meus remédios">${ic('remedios')}</button></div>`;
 }
+const avisoDela = l => `<button class="linha porta" data-acao="rem-outra"><i class="risco ${outraDe(eu)}"></i><span class="corpo">${NOMES[outraDe(eu)]} ainda não marcou o remédio<small>${l.map(x => `${esc(x.r.nome)}, ${esc(x.hora)}`).join(' · ')}</small></span>${ic('depois')}</button>`;
 const campoHora = h => `<div class="hora-rem"><input name="hora" type="time" required aria-label="Horário" value="${esc(h)}"><button type="button" class="ico" data-acao="tira-hora" aria-label="Tirar este horário">${ic('fechar')}</button></div>`;
 function formRemedio(id) {
   const r = itens[id]?.dados || { horas: ['08:00'], dias: [], inicio: hoje() }, todo = !r.dias?.length;
@@ -74,7 +75,7 @@ ENVIOS.remedio = (f, id) => {
   salvar('remedio', r, id); if (!a) avisar(avisosAqui || !NUVEM ? 'Remédio guardado.' : 'Guardado. Ligue as notificações em Ajustes para receber o aviso.');
 };
 Object.assign(ACOES, {
-  'rem-de': b => { v.remDe = b.dataset.q; v.remDia = ''; desenhar(); }, 'rem-outra': () => { v.remDe = outraDe(eu); v.remDia = ''; irPara('remedios'); },
+  'rem-de': b => { v.remDe = b.dataset.q; v.remDia = ''; desenhar(); }, 'rem-meus': () => { v.remDe = eu; v.remDia = ''; irPara('remedios'); }, 'rem-outra': () => { v.remDe = outraDe(eu); v.remDia = ''; irPara('remedios'); },
   'rem-dia': b => { const d = somaDias(v.remDia || hoje(), +b.dataset.n); v.remDia = d === hoje() ? '' : d; desenhar(); },
   'novo-remedio': () => formRemedio(), remedio: b => formRemedio(b.dataset.id),
   'mais-hora': () => { $('#horas-rem', folha).insertAdjacentHTML('beforeend', campoHora('')); [...folha.querySelectorAll('[name=hora]')].at(-1).focus(); },
@@ -92,4 +93,4 @@ Object.assign(ACOES, {
     catch (e) { console.warn(e); avisar(e.status === 404 ? 'Falta rodar o arquivo 16 no Supabase.' : 'Não consegui enviar. Verifique a internet.'); } finally { b.disabled = false; }
   },
 });
-setInterval(() => { if (!document.hidden && !folha.open && (v.aba === 'remedios' || (v.aba === 'inicio' && $('#remedios-hoje')))) desenhar(); }, 60000);   // "está na hora" aparece sozinho
+setInterval(() => { if (!document.hidden && !folha.open && (v.aba === 'remedios' || (v.aba === 'inicio' && lista('remedio').length))) desenhar(); }, 60000);   // "está na hora" aparece sozinho

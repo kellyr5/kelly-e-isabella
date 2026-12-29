@@ -455,3 +455,9 @@ button,input,select,label{touch-action:manipulation}dialog{overscroll-behavior:c
 .hora-dose{font-weight:620;font-variant-numeric:tabular-nums;min-width:46px}.dose .corpo small span:not(.atraso){color:inherit}.dose .atraso{color:var(--alerta);font-weight:600}.feito .hora-dose{color:var(--suave);font-weight:500}.dose .check{border-radius:50%}
 .hora-rem{display:flex;gap:6px;align-items:center;margin-bottom:8px}.hora-rem input{flex:1;margin:0}.hora-rem .ico{min-width:48px;min-height:48px}
 .dias-rem{display:grid;grid-template-columns:repeat(4,1fr)}.dias-rem span{justify-content:center;padding:0 4px}
+/* início: foto mais baixa e tudo mais junto, para o dia aparecer sem rolar */
+.capa{aspect-ratio:16/10}.capa:has(.mono){aspect-ratio:16/9}.ha{min-height:48px;padding-block:6px}.ha b{font-size:18px}.faixa{padding-bottom:12px;margin-bottom:14px}
+.atalhos{margin-bottom:14px}.atalhos span{width:48px;height:48px;border-radius:17px}.atalhos button{min-height:70px}
+#hoje .dose .ico svg{width:20px;height:20px;color:var(--suave)}#hoje .cab{margin-bottom:0}#hoje .linha{border-top:1px solid var(--linha)}#hoje .cab+.linha{border-top:0}
+.ja-foi{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;border-top:1px solid var(--linha);color:var(--suave);font-weight:560;font-size:14.5px}.ja-foi svg{width:18px;height:18px;transition:transform .15s}.ja-foi[aria-expanded=true] svg{transform:rotate(90deg)}
+#casa-mercado .desliza{align-items:stretch;margin-top:8px}

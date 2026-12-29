@@ -3,6 +3,7 @@
 
 -- Cada aviso leva um código sorteado que só serve para marcar aquelas doses, uma vez, por 20 horas. Aqui fica só o resumo dele.
 create table if not exists privado.tomar (resumo text primary key, user_id uuid not null, dia date not null, hora text not null, ids text[] not null, ate timestamptz not null, usado boolean not null default false);
+alter table privado.tomar enable row level security;   -- sem políticas: só as funções daqui chegam nela
 
 create or replace function privado.remedios(agora timestamptz default now()) returns void language plpgsql security definer set search_path = '' as $$
 declare l timestamp := agora at time zone 'America/Sao_Paulo'; g record; ch text; vez int; t text; cod text;

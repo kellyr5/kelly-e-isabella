@@ -85,7 +85,7 @@ Object.assign(ACOES, {
   tomei: b => {
     const { id, dia, hora } = b.dataset, r = itens[id]?.dados; if (!r || r.quem !== eu) return; const f = { ...feitosDe(id, dia) }, k = `${dia}|${hora}`;
     if (f[k]) delete f[k]; else f[k] = momento();
-    salvar('doses', { quem: eu, rem: id, privado: !!r.privado, feitos: f }, idDoses(id, dia)); if (f[k]) avisar('Marcado como tomado.', { rotulo: 'Desfazer', fazer: () => { if (feitosDe(id, dia)[k]) ACOES.tomei(b); } });
+    salvar('doses', { quem: eu, rem: id, privado: !!r.privado, feitos: f }, idDoses(id, dia)); if (!dosesDo(eu, dia).some(x => x.hora === hora && !x.feito)) fecharAvisos(`remedio-${hora}`); if (f[k]) avisar('Marcado como tomado.', { rotulo: 'Desfazer', fazer: () => { if (feitosDe(id, dia)[k]) ACOES.tomei(b); } });
   },
   'parar-remedio': b => { const i = itens[b.dataset.id], h = hoje(); salvar('remedio', { ...i.dados, fim: somaDias(h, -1), inicio: i.dados.inicio < h ? i.dados.inicio : somaDias(h, -1), mudou: h }, i.id); folha.close(); avisar('Pronto. O histórico continua guardado.'); },
   'apagar-remedio': b => { const id = b.dataset.id; if (!confirm('Apagar este remédio e tudo o que foi marcado nele? Não dá para desfazer.')) return; for (const m of mesesDe(id)) apagar(m.id); apagar(id); folha.close(); avisar('Apagado.'); },
@@ -95,4 +95,20 @@ Object.assign(ACOES, {
     catch (e) { console.warn(e); avisar(e.status === 404 ? 'Falta rodar o arquivo 16 no Supabase.' : 'Não consegui enviar. Verifique a internet.'); } finally { b.disabled = false; }
   },
 });
+// O botão "Tomei" do aviso deixa um recado neste celular: vale mesmo se a nuvem não respondeu na hora
+let lendoRecados = false;
+async function lerRecados() {
+  if (lendoRecados || !window.caches || !eu || (NUVEM && !sessao)) return; lendoRecados = true;
+  try {
+    if (!await caches.has('recados-tomei')) return; const c = await caches.open('recados-tomei'), ks = await c.keys(); if (!ks.length) return;
+    await Promise.race([sincronizar(), new Promise(ok => setTimeout(ok, 4000))]);   // o mais comum é a nuvem já ter a marca
+    for (const k of ks) {
+      const { dia, hora, em } = await (await c.match(k)).json();
+      if (dia >= somaDias(hoje(), -2)) for (const x of dosesDo(eu, dia)) if (x.hora === hora && !x.feito && !x.antes) salvar('doses', { quem: eu, rem: x.i.id, privado: !!x.r.privado, feitos: { ...feitosDe(x.i.id, dia), [`${dia}|${hora}`]: em } }, idDoses(x.i.id, dia));
+      await c.delete(k);
+    }
+  } catch (e) { console.warn('recados', e); } finally { lendoRecados = false; }
+}
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.tomei) lerRecados(); });
+addEventListener('load', () => setTimeout(lerRecados, 300)); document.addEventListener('visibilitychange', () => { if (!document.hidden) lerRecados(); });
 setInterval(() => { if (!document.hidden && !folha.open && (v.aba === 'remedios' || (v.aba === 'inicio' && lista('remedio').length))) desenhar(); }, 60000);   // "está na hora" aparece sozinho

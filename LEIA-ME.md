@@ -106,3 +106,4 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Sem internet: o `sw.js` abre o app pela cópia guardada, sem esperar a rede. **Ao publicar, mude o número do `CACHE`**, senão os celulares não recebem a versão nova. `rede.js` avisa no topo e guarda os documentos no celular.
 - Remédios (`remedios.js`): avisos, botão de lembrar e remédio que só a dona vê usam `nuvem/16-remedios.sql`, que se roda depois do 15.
 - Caixa do remédio e receita (`caixa.js`): o que resta é calculado pelas doses marcadas depois da contagem; os avisos usam `nuvem/17-caixa-do-remedio.sql`, que se roda depois do 16.
+- Botão "Tomei" no aviso: `nuvem/18-botao-tomei.sql`, depois do 17 (se rodar o 16 de novo, rode o 18 em seguida). O aviso leva um código que só marca aquela dose; `sw.js` chama `remedio_tomei` com ele.

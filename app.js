@@ -76,9 +76,10 @@ const arqApagar = id => arq('readwrite', s => s.delete(id));
 
 /* ---------- nuvem (Supabase, direto pela API) ---------- */
 const CFG = window.CONFIG || {}, NUVEM = !!(CFG.supabaseUrl && CFG.supabaseKey), URL_BASE = (CFG.supabaseUrl || '').replace(/\/+$/, '');
-let sessao = ler('sessao', null), estadoSync = '';
+let sessao = ler('sessao', null), estadoSync = '', falhasSync = 0;
+const prazo = () => AbortSignal.timeout?.(25000);   // com sinal fraco a conexão fica pendurada: desiste e tenta de novo
 async function autenticar(tipo, corpo) {
-  const r = await fetch(`${URL_BASE}/auth/v1/token?grant_type=${tipo}`, { method: 'POST', headers: { apikey: CFG.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+  const r = await fetch(`${URL_BASE}/auth/v1/token?grant_type=${tipo}`, { method: 'POST', signal: prazo(), headers: { apikey: CFG.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
   if (!r.ok) { const e = new Error('auth'); e.status = r.status; throw e; }
   const j = await r.json();
   sessao = { acesso: j.access_token, renovar: j.refresh_token, vence: Date.now() + (j.expires_in - 60) * 1000 };
@@ -93,7 +94,7 @@ async function nuvem(caminho, opcoes = {}) {
       throw e;
     }
   }
-  const r = await fetch(URL_BASE + caminho, { ...opcoes, headers: { apikey: CFG.supabaseKey, Authorization: `Bearer ${sessao.acesso}`, ...opcoes.headers } });
+  const r = await fetch(URL_BASE + caminho, { ...(caminho.startsWith('/rest/') && { signal: prazo() }), ...opcoes, headers: { apikey: CFG.supabaseKey, Authorization: `Bearer ${sessao.acesso}`, ...opcoes.headers } });
   if (!r.ok) { const e = new Error(`${r.status} ${await r.text()}`); e.status = r.status; throw e; }
   return r;
 }
@@ -102,8 +103,8 @@ function sincronizar() {
   if (!NUVEM || !sessao) return Promise.resolve();
   if (sincAtual) { denovo = true; return sincAtual; }
   sincAtual = (async () => {
-    try { do { denovo = false; await enviar(); await receber(); } while (denovo); estadoSync = 'ok'; }
-    catch (e) { console.warn('sincronização', e); estadoSync = 'erro'; }
+    try { do { denovo = false; await enviar(); await receber(); } while (denovo); estadoSync = 'ok'; falhasSync = 0; }
+    catch (e) { console.warn('sincronização', e); estadoSync = 'erro'; falhasSync++; }
     finally { sincAtual = null; }
   })();
   return sincAtual;

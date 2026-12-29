@@ -1,8 +1,11 @@
-// Rede primeiro, cópia guardada quando estiver sem internet. Só arquivos do próprio app.
-const CACHE = 'casal-v39';
-const ARQUIVOS = ['./', 'index.html', 'style.css', 'tema.js', 'app.js', 'extras.js', 'chat.js', 'ligacao.js', 'inicio.js', 'album.js', 'aulas.js', 'financas.js', 'agenda.js', 'provas.js', 'validade.js', 'cantinho.js', 'ideias.js', 'leitor.js', 'conversa.js', 'figurinhas.js', 'avisos.js', 'barra.js', 'config.js', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png'];
+// Abre sempre pela cópia guardada, sem esperar a internet. Versão nova só entra inteira: ao publicar, mude o número do CACHE.
+const CACHE = 'casal-v40';
+const ARQUIVOS = ['./', 'index.html', 'style.css', 'tema.js', 'app.js', 'extras.js', 'chat.js', 'ligacao.js', 'inicio.js', 'album.js', 'aulas.js', 'financas.js', 'agenda.js', 'provas.js', 'validade.js', 'cantinho.js', 'ideias.js', 'remedios.js', 'leitor.js', 'conversa.js', 'figurinhas.js', 'avisos.js', 'rede.js', 'barra.js', 'config.js', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png'];
 const LEITOR = 'leitor-5.4.530';   // o leitor de PDF é grande e não muda: baixa uma vez e fica guardado entre as versões do app
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
+// o ?v= pula as cópias de 10 minutos do navegador e do site; se um arquivo falhar, a versão antiga continua valendo
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => Promise.all(ARQUIVOS.map(async a => {
+  const r = await fetch(`${a}?v=${CACHE}`, { cache: 'reload' }); if (!r.ok) throw new Error(a); await c.put(a, r);
+}))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('casal-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
@@ -13,11 +16,10 @@ self.addEventListener('fetch', e => {
     return e.respondWith(caches.open(LEITOR).then(async c => await c.match(e.request) || fetch(e.request).then(r => { if (r.ok) e.waitUntil(c.put(e.request, r.clone())); return r; })));
   }
   if (e.request.method !== 'GET' || url.origin !== self.location.origin || !ARQUIVOS.includes(relativo)) return;
-  // no-cache: pergunta ao site se mudou, em vez de confiar na cópia de 10 minutos do navegador
-  e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => {
-    if (r.ok) { const copia = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copia))); }
+  e.respondWith(caches.open(CACHE).then(async c => await c.match(relativo) || fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => {
+    if (r.ok) e.waitUntil(c.put(relativo, r.clone()));
     return r;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+  })));
 });
 
 // Notificações. As mensagens do chat se juntam numa só, uma por linha, até ela ser aberta ou dispensada.

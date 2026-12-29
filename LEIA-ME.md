@@ -103,3 +103,5 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Chat completo (`conversa.js`: reações, editar, apagar para as duas, entregue, digitando, busca, fixar) usa `nuvem/14-chat-completo.sql`, que se roda depois do 13. Sem ele o chat funciona como antes.
 - Figurinhas (`figurinhas.js`): vão como anexo `imagem` com `figurinha: true`; o arquivo fica em `chat/fig-<hash>` e é compartilhado entre mensagens, por isso nunca é apagado junto com uma mensagem.
 - `avisos.js` refaz o registro das notificações ao abrir o app e tem o teste passo a passo (Ajustes, Notificações). O teste completo usa `nuvem/15-conferir-avisos.sql`, que se roda depois do 14.
+- Sem internet: o `sw.js` abre o app pela cópia guardada, sem esperar a rede. **Ao publicar, mude o número do `CACHE`**, senão os celulares não recebem a versão nova. `rede.js` avisa no topo e guarda os documentos no celular.
+- Remédios (`remedios.js`): avisos, botão de lembrar e remédio que só a dona vê usam `nuvem/16-remedios.sql`, que se roda depois do 15.

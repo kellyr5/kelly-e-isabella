@@ -139,7 +139,7 @@ function telaRastreio() {
 /* ---------- notificações ---------- */
 const podeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 let avisosAqui = false;
-const meusAvisos = () => ({ outra: true, presenca: true, tarefas: true, ...(itens['avisos-' + eu]?.dados) });
+const meusAvisos = () => ({ outra: true, presenca: true, tarefas: true, remedios: true, ...(itens['avisos-' + eu]?.dados) });
 document.addEventListener('change', e => {
   if (e.target.name === 'aviso') { salvar('avisos', { ...meusAvisos(), [e.target.value]: e.target.checked }, 'avisos-' + eu); avisar('Salvo.'); }
   if (e.target.id === 'liberei') $('#abrir-ot').hidden = !e.target.checked;
@@ -152,7 +152,7 @@ function painelAvisos() {
     : avisosAqui ? '<p class="dica">Ligadas neste celular.</p><button class="botao leve" data-acao="avisos-teste">Enviar um teste</button><button class="botao leve" data-acao="avisos-off">Desligar neste celular</button>'
       : '<p class="dica">Compromissos, contas, novidades da outra e chegada nos lugares.</p><button class="botao" data-acao="avisos-on">Ligar notificações</button>';
   const p = meusAvisos(), outra = NOMES[eu === 'kelly' ? 'isabella' : 'kelly'];
-  return `${b}<p class="sub">O que você quer receber</p>${[['outra', `Compromissos de ${outra}`, 'Quando for marcado e nos avisos escolhidos nele. Os do casal sempre avisam.'], ['presenca', 'Presença nas aulas', 'No fim do dia, só se faltou marcar alguma.'], ['tarefas', 'Tarefas', 'De manhã, a lista do dia; com horário, 15 minutos antes.']].map(([k, n, d]) => `<label class="opcao"><input type="checkbox" name="aviso" value="${k}" ${p[k] ? 'checked' : ''}><span>${n}<small>${d}</small></span></label>`).join('')}<p class="dica fim">Vale para todos os seus aparelhos. ${outra} escolhe no outro celular.</p>`;
+  return `${b}<p class="sub">O que você quer receber</p>${[['outra', `Compromissos de ${outra}`, 'Quando for marcado e nos avisos escolhidos nele. Os do casal sempre avisam.'], ['presenca', 'Presença nas aulas', 'No fim do dia, só se faltou marcar alguma.'], ['tarefas', 'Tarefas', 'De manhã, a lista do dia; com horário, 15 minutos antes.'], ['remedios', 'Meus remédios', 'Na hora de tomar e 30 minutos depois, se não marcou.']].map(([k, n, d]) => `<label class="opcao"><input type="checkbox" name="aviso" value="${k}" ${p[k] ? 'checked' : ''}><span>${n}<small>${d}</small></span></label>`).join('')}<p class="dica fim">Vale para todos os seus aparelhos. ${outra} escolhe no outro celular.</p>`;
 }
 async function desligarAvisos() {
   const s = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
@@ -177,7 +177,8 @@ function fazerZip(arquivos) {
 async function lerArquivo(id) { // do aparelho ou, se preciso, da nuvem
   const a = (await arqLer(id))?.blob; if (a) return a;
   if (!NUVEM) throw new Error('arquivo ausente');
-  return (await nuvem(`/storage/v1/object/authenticated/documentos/${id}`)).blob();
+  const b = new Blob([await (await nuvem(`/storage/v1/object/authenticated/documentos/${id}`)).arrayBuffer()], { type: itens[id]?.dados.mime || '' });
+  await arqGravar(id, { blob: b }).catch(() => {}); return b;   // fica guardado: abre sem internet
 }
 function nomesDocs(docs) { // o mesmo nome ao baixar e ao restaurar
   const usados = new Set(), nomes = new Map();
@@ -200,7 +201,7 @@ async function copiaDeTudo(progresso) {
     'METAS\r\n' + (lista('meta').map(i => `- ${i.dados.nome}: ${reais(guardadoMeta(i))} de ${reais(i.dados.alvo)} (${NOMES[i.dados.quem]})`).join('\r\n') || '(vazio)'),
     'INVESTIMENTOS\r\n' + (lista('investimento').map(i => `- ${i.dados.nome}, ${i.dados.onde}: ${reais(valorAgora(i))} (${NOMES[i.dados.quem]})`).join('\r\n') || '(vazio)'),
     'MERCADO\r\n' + por('compra', c => `${c.comprado ? '[x]' : '[ ]'} ${c.nome}${c.qtd ? ' (' + c.qtd + ')' : ''}${itens[c.cat]?.dados.nome ? `, ${itens[c.cat].dados.nome}` : ''}${c.por in NOMES ? `, colocado por ${NOMES[c.por]}` : ''}`, 'criado'),
-    'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})${d.vence ? ', vence em ' + dia(d.vence) : ''}`, 'nome'), 'DESEJOS\r\n' + por('desejo', d => `${d.nome}${d.feito ? ' (feito em ' + dia(d.feito) + ')' : ''}${d.obs ? ' | ' + d.obs : ''}`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
+    'REMÉDIOS\r\n' + por('remedio', r => `${r.nome}${r.dose ? ', ' + r.dose : ''} (${NOMES[r.quem]}), ${r.horas.join(', ')}, ${diasDoRem(r)}${r.fim ? ', até ' + dia(r.fim) : ''}`, 'nome'), 'DOCUMENTOS\r\n' + por('documento', d => `${d.nome} (${NOMES[d.quem]})${d.vence ? ', vence em ' + dia(d.vence) : ''}`, 'nome'), 'DESEJOS\r\n' + por('desejo', d => `${d.nome}${d.feito ? ' (feito em ' + dia(d.feito) + ')' : ''}${d.obs ? ' | ' + d.obs : ''}`, 'nome'), 'LUGARES\r\n' + por('lugar', l => `${l.nome}: ${l.lat}, ${l.lon}`, 'nome')].join('\r\n\r\n'))]);
   arquivos.push(['dados.json', txt(JSON.stringify(Object.values(itens).filter(i => !i.apagado).map(({ id, tipo, dados }) => ({ id, tipo, dados })), null, 1))]);
   if (NUVEM) { progresso('Conversa…'); try {
     const { texto, anexos } = await todaConversa(); arquivos.push(['conversa.txt', txt(texto)]); let total = 0, fora = 0;
@@ -226,7 +227,7 @@ const ultimaCopia = () => itens['ultima-copia'] && !itens['ultima-copia'].apagad
 
 /* ---------- restaurar a cópia ---------- */
 const GRUPOS = { 'Compromissos e tarefas': ['evento', 'tarefa'], 'Aulas e presença': ['aula', 'semestre', 'presenca'], 'Finanças': ['boleto', 'gasto', 'entrada', 'meta', 'aporte', 'acerto', 'divisao', 'orcamento', 'investimento'],
-  Documentos: ['documento'], Mercado: ['compra', 'categoria'], 'Lugares, foto e preferências': ['lugar', 'capa', 'avisos', 'album', 'telefone'], Cantinho: ['namoro', 'desejo'] };
+  Documentos: ['documento'], Mercado: ['compra', 'categoria'], 'Lugares, foto e preferências': ['lugar', 'capa', 'avisos', 'album', 'telefone'], Cantinho: ['namoro', 'desejo'], 'Remédios': ['remedio', 'doses'] };
 async function lerZip(f) { // nome -> função que lê só aquele pedaço
   const ver = async (a, b) => new DataView(await f.slice(a, b).arrayBuffer()), rabo = Math.max(0, f.size - 65557), r = await ver(rabo, f.size); let p = r.byteLength - 22;
   while (p >= 0 && r.getUint32(p, true) !== 0x06054b50) p--; if (p < 0) throw 'Este arquivo não é uma cópia do app.';

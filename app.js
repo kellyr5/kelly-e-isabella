@@ -277,13 +277,14 @@ let desenhar = function () {   // o extras.js acrescenta o mapa
   const tela = $('#tela'), entrar = NUVEM && !sessao, inicial = entrar || !eu;
   document.body.classList.toggle('sem-abas', inicial);
   // preserva o que estiver sendo digitado quando a sincronização redesenha a tela
-  const rolagem = $('#desliza')?.scrollLeft, rolaCats = $('#cats')?.scrollLeft, ativo = document.activeElement, foco = tela.contains(ativo) && ativo.id, digitado = Object.fromEntries([...tela.querySelectorAll('input[id]')].map(e => [e.id, e.value]));
+  const rolagem = $('#desliza')?.scrollLeft, rolaRem = $('#rem-lados')?.scrollLeft, rolaCats = $('#cats')?.scrollLeft, ativo = document.activeElement, foco = tela.contains(ativo) && ativo.id, digitado = Object.fromEntries([...tela.querySelectorAll('input[id]')].map(e => [e.id, e.value]));
   if (entrar) tela.innerHTML = `<section class="cartao"><form data-form="entrar"><div class="cab"><h2>Entrar</h2></div><label class="campo">E-mail<input id="email" name="email" type="email" autocomplete="username" required></label><label class="campo">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="botao">Entrar</button></form></section>`;
   else if (!eu) tela.innerHTML = `<section class="cartao"><div class="cab"><h2>Quem está usando este celular?</h2></div><button class="botao" data-acao="sou" data-q="kelly">Kelly</button><button class="botao" data-acao="sou" data-q="isabella">Isabella</button></section>`;
   else tela.innerHTML = TELAS[v.aba]?.() ?? '';   // a tela pode estar num arquivo que ainda vai carregar
   for (const [id, valor] of Object.entries(digitado)) { const e = document.getElementById(id); if (e) e.value = valor; }
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
   if (rolaCats && $('#cats')) $('#cats').scrollLeft = rolaCats;
+  if (rolaRem && $('#rem-lados')) $('#rem-lados').scrollLeft = rolaRem;
   if (rolagem && $('#desliza')) $('#desliza').scrollLeft = rolagem;
   pintarAbas();
 };

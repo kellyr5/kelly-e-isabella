@@ -23,14 +23,16 @@ const diaDaAula = ACOES['aula-dia']; ACOES['aula-dia'] = b => { diaDaAula(b); de
 let gestoLado = null;
 document.addEventListener('touchstart', e => {
   const t = e.touches[0]; gestoLado = null;
-  if (e.touches.length > 1 || folha.open || barra.open || ['chat', 'mapa'].includes(v.aba) || document.body.classList.contains('sem-abas') || e.target.closest('input,select,textarea,.desliza,.cats,.carrossel,.sub-abas,#ligacao')) return;
+  if (e.touches.length > 1 || folha.open || barra.open || ['chat', 'mapa'].includes(v.aba) || document.body.classList.contains('sem-abas') || e.target.closest('input,select,textarea,.desliza,.paginas,.cats,.carrossel,.sub-abas,#ligacao')) return;
   if (t.clientX < 24 || t.clientX > innerWidth - 24) return;   // a borda é do gesto de voltar do celular
   gestoLado = { x: t.clientX, y: t.clientY, em: Date.now() };
 }, { passive: true });
 document.addEventListener('touchend', e => {
   if (!gestoLado) return; const t = e.changedTouches[0], x = t.clientX - gestoLado.x, y = t.clientY - gestoLado.y, rapido = Date.now() - gestoLado.em < 700; gestoLado = null;
   if (!rapido || Math.abs(x) < 60 || Math.abs(x) < Math.abs(y) * 2) return;
-  if ($('.agenda')) andarAgenda(x < 0 ? 1 : -1); else if (x > 0) ACOES.barra();
+  if ($('.agenda')) andarAgenda(x < 0 ? 1 : -1);
+  else if (v.aba === 'remedios' && (x < 0) === (deQuemRem() === eu)) { ACOES['rem-de']({ dataset: { q: outraDe(eu) === deQuemRem() ? eu : outraDe(eu) } }); deslizar(x < 0 ? 1 : -1); }   // Meus | a outra
+  else if (x > 0) ACOES.barra();
 }, { passive: true });
 // Puxar a gaveta para a esquerda, ou a folha para baixo pelo topo, fecha acompanhando o dedo
 function arrastaFecha(el, eixo, sinal, pode) {
@@ -45,13 +47,13 @@ arrastaFecha(folha, 'Y', 1, e => folha.scrollTop <= 0 && !!e.target.closest('.fo
 desenhar(); pintarAbas();
 
 /* ---------- atualizar a página continua onde a pessoa estava; abrir o app de novo começa no Início ---------- */
-const LUGAR = ['dia', 'mes', 'visao', 'aulaVisao', 'aulasDe', 'finDe', 'fin', 'remDe', 'remDia', 'filtro'];
+const LUGAR = ['dia', 'mes', 'visao', 'aulaVisao', 'aulasDe', 'finDe', 'fin', 'remDe', 'remDia', 'remLado', 'filtro'];
 addEventListener('pagehide', () => { try { sessionStorage.setItem('lugar', JSON.stringify({ aba: v.aba, y: scrollY, em: hoje(), v: Object.fromEntries(LUGAR.filter(k => v[k] !== undefined).map(k => [k, v[k]])) })); } catch { /* sem espaço */ } });
 if (performance.getEntriesByType('navigation')[0]?.type === 'reload' && eu && !(NUVEM && !sessao)) {
   let l = null; try { l = JSON.parse(sessionStorage.getItem('lugar')); } catch { /* começa no Início */ }
   if (l && l.aba in TELAS) {
     if (l.em === hoje()) Object.assign(v, l.v);
-    if (l.aba !== 'inicio') irSemMovimento(l.aba); else desenhar();
+    if (l.aba !== 'inicio') irSemMovimento(l.aba); else { desenhar(); const p = $('#rem-lados'); if (p && v.remLado) p.scrollLeft = v.remLado * p.clientWidth; }
     if (l.y && l.aba !== 'chat') addEventListener('load', () => requestAnimationFrame(() => { if (v.aba === l.aba && scrollY === 0) scrollTo(0, l.y); }));
   }
 }

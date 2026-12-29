@@ -1,5 +1,5 @@
 // Abre sempre pela cópia guardada, sem esperar a internet. Versão nova só entra inteira: ao publicar, mude o número do CACHE.
-const CACHE = 'casal-v44';
+const CACHE = 'casal-v45';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'tema.js', 'app.js', 'extras.js', 'chat.js', 'ligacao.js', 'inicio.js', 'album.js', 'aulas.js', 'financas.js', 'agenda.js', 'provas.js', 'validade.js', 'cantinho.js', 'ideias.js', 'remedios.js', 'caixa.js', 'leitor.js', 'conversa.js', 'figurinhas.js', 'avisos.js', 'rede.js', 'barra.js', 'config.js', 'manifest.webmanifest', 'icones/icone-180.png', 'icones/icone-192.png'];
 const LEITOR = 'leitor-5.4.530';   // o leitor de PDF é grande e não muda: baixa uma vez e fica guardado entre as versões do app
 // o ?v= pula as cópias de 10 minutos do navegador e do site; se um arquivo falhar, a versão antiga continua valendo

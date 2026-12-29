@@ -25,14 +25,14 @@ function linhaHoje(x) {
 }
 // Compromisso que se repete aparece uma vez só, para não encher a lista
 const proximos = (ini, fim) => { const ja = new Set(); return ocorrencias(ini, fim).filter(o => !o.e.feito && !ja.has(o.id) && ja.add(o.id)); };
-// O que ainda falta vem primeiro, na ordem do dia, com os remédios no meio (o atrasado abre a lista, depois o dela e a caixa que acabou); o que já foi fica recolhido no fim
+// O que ainda falta vem primeiro, na ordem do dia, e o remédio que está na hora abre a lista (depois o dela e a caixa que acabou); o que já foi fica recolhido no fim
 function cartaoHoje(meu, contas, am1) {
   const dela = dosesAtrasadas(outraDe(eu)), caixa = caixaHoje(), m = agoraMin(), nota = x => x.atrasada ? -2 : x.ini ?? -1, l = [
     ...meu.map(x => ({ em: nota(x), foi: x.tipo === 'tarefa' ? x.feito : x.tipo === 'aula' ? x.fim <= m && x.estado !== 'esquecida' : x.feito || x.fim <= m, html: linhaHoje(x) })),
-    ...dosesDo(eu, hoje()).filter(x => !x.antes).map(x => ({ em: !x.feito && x.falta >= 30 ? -3 : minDe(x.hora), foi: !!x.feito, html: linhaDoseHoje(x) })),
+    ...dosesDo(eu, hoje()).filter(x => !x.antes && !x.feito && x.falta >= 0).map(x => ({ em: x.falta >= 30 ? -3 : -2.9, html: linhaDoseHoje(x) })),
     ...(dela.length ? [{ em: -2.8, html: avisoDela(dela) }] : []), ...(caixa.urgente ? [{ em: -2.5, html: caixa.urgente }] : []),
   ].sort((a, b) => a.em - b.em), falta = l.filter(x => !x.foi), foi = l.filter(x => x.foi);
-  const extra = contas + caixa.depois;
+  const extra = contas;
   return `<section class="cartao" id="hoje">${cabIr('Hoje', 'agenda', '', '', 'data-acao="ir-hoje"')}${falta.map(x => x.html).join('')}${extra}${falta.length || extra ? '' : `<p class="vazio">${foi.length ? 'Tudo feito por hoje.' : 'Nada marcado para hoje.'}</p>`}
       ${foi.length ? `<button class="ja-foi" data-acao="ja-foi" aria-expanded="${!!v.jaFoi}">Já foi hoje (${foi.length})${ic('depois')}</button>${v.jaFoi ? foi.map(x => x.html).join('') : ''}` : ''}
       ${am1.length ? `<p class="amanha">Amanhã: ${esc(am1[0].titulo)}${am1[0].ini === undefined ? '' : ` às ${relogio(am1[0].ini)}`}${am1.length > 1 ? ` e mais ${am1.length - 1}` : ''}</p>` : ''}</section>`;
@@ -56,6 +56,7 @@ TELAS.inicio = () => {
     <div class="atalhos">${[['novo-evento', 'agenda', 'Compro&shy;misso'], ['nova-tarefa', 'check', 'Tarefa'], ['novo-gasto', 'financas', 'Gasto'], ['ir-mercado', 'mercado', 'Mercado']].map(([a, i, n]) => `<button data-acao="${a}"><span>${ic(i)}</span>${n}</button>`).join('')}</div>
     ${cartaoHoje(meu, contas.map(x => `<button class="linha" data-acao="conta-ver" data-id="${esc(x.id)}" data-dia="${x.vence}"><i class="risco conta"></i><span class="corpo">${esc(x.b.nome)}<small class="${x.vence < h ? 'atraso' : ''}">${x.vence < h ? 'Venceu' : x.vence === h ? 'Vence hoje' : 'Vence'}${x.vence === h ? '' : ` em ${fmt(x.vence, { day: '2-digit', month: '2-digit' })}`}</small></span><span class="valor">${reais(x.valor)}</span></button>`).join(''), am1.filter(x => x.tipo !== 'evento'))}
     <section class="cartao">${cabIr('Próximos dias', 'agenda')}${prox.map(linhaEvento).join('') || '<p class="vazio">Nenhum compromisso marcado.</p>'}${docsNoInicio()}${convite()}<p class="amanha">Próxima data: ${festa.nome}, ${emDias === 0 ? 'hoje' : emDias === 1 ? 'amanhã' : `em ${emDias} dias`}</p></section>
+    ${cartaoRemedios(caixaHoje().depois)}
     ${falta.length ? `<section class="cartao" id="casa-mercado">${cabIr('Mercado', 'mercado')}<p class="sub">${falta.length} para comprar</p>${categorias().length ? `<div class="desliza" id="desliza" tabindex="0" role="group" aria-label="Categorias do mercado">${grupos.map(([n, l]) => `<div><h3 class="grupo">${esc(n)}<small>${l.length}</small></h3>${l.slice(0, 3).map(linhaCompra).join('')}${l.length > 3 ? `<p class="dica">e mais ${l.length - 3}</p>` : ''}</div>`).join('')}</div>` : falta.slice(0, 4).map(linhaCompra).join('')}</section>` : ''}
     ${temConta ? `<section class="cartao" id="casa-contas">${cabIr(`Contas de ${fmt(h, { month: 'long' })}`, 'financas', '', '', 'data-acao="ir-financas"')}${totais(doMes)}${dev ? `<p class="amanha">${dev > 0 ? 'Isabella' : 'Kelly'} passa ${reais(Math.abs(dev))} para ${dev > 0 ? 'Kelly' : 'Isabella'} no acerto.</p>` : ''}${devAntes.length ? `<p class="amanha">Há acerto pendente de ${devAntes.map(x => fmt(x.m + '-01', { month: 'long' })).join(', ')}.</p>` : ''}</section>` : ''}
     ${falta.length && temConta ? '' : `<section class="cartao portas" id="em-dia">${falta.length ? '' : `<button class="linha porta" data-aba="mercado"><span class="corpo">Mercado<small>Nada para comprar</small></span>${ic('depois')}</button>`}${temConta ? '' : `<button class="linha porta" data-acao="ir-financas"><span class="corpo">Contas de ${fmt(h, { month: 'long' })}<small>Nenhuma conta neste mês</small></span>${ic('depois')}</button>`}</section>`}`;

@@ -37,15 +37,35 @@ function linhaRemedio(i) {
 }
 TELAS.remedios = () => {
   const q = deQuemRem(), meu = q === eu, h = hoje(), d = v.remDia || h, l = dosesDo(q, d), ok = l.filter(x => x.feito).length, valem = l.filter(x => !x.antes).length, rs = remediosDe(q).sort((a, b) => a.dados.nome.localeCompare(b.dados.nome)), vale = rs.filter(i => !i.dados.fim || i.dados.fim >= h), fim = rs.filter(i => i.dados.fim && i.dados.fim < h);
-  const devendo = !meu && d === h && l.some(x => !x.feito && x.falta >= 0), nomeDia = d === h ? 'Hoje' : d === somaDias(h, -1) ? 'Ontem' : d === somaDias(h, 1) ? 'Amanhã' : maiuscula(fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, ''));
+  const nomeDia = d === h ? 'Hoje' : d === somaDias(h, -1) ? 'Ontem' : d === somaDias(h, 1) ? 'Amanhã' : maiuscula(fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, ''));
   return `<div class="seg-abas" role="group" aria-label="De quem">${[eu, outraDe(eu)].map(k => `<button data-acao="rem-de" data-q="${k}" aria-pressed="${k === q}">${k === eu ? 'Meus' : NOMES[k]}</button>`).join('')}</div>
     ${cartaoCaixa(q)}<section class="cartao" id="doses"><div class="nav"><button data-acao="rem-dia" data-n="-1" aria-label="Dia anterior">${ic('antes')}</button><b>${nomeDia}</b><button data-acao="rem-dia" data-n="1" aria-label="Próximo dia">${ic('depois')}</button></div>
       ${valem && d <= h ? `<p class="sub">${ok === valem ? 'Tudo tomado' : `${ok} de ${valem} ${valem === 1 ? 'tomado' : 'tomados'}`}</p>` : ''}${l.map(linhaDose).join('') || `<p class="vazio">${vale.length ? 'Nenhum remédio neste dia.' : meu ? 'Coloque um remédio e o app avisa na hora de tomar.' : `${NOMES[q]} ainda não colocou nenhum remédio.`}</p>`}
-      ${!meu && l.length ? `<p class="dica">Só ${NOMES[q]} marca aqui. Você acompanha${devendo ? ' e pode lembrar' : ''}.</p>` : ''}
-      ${devendo ? `<button class="botao" data-acao="lembrar-remedio">Lembrar ${NOMES[q]}</button>` : ''}${meu && !rs.length ? '<button class="botao" data-acao="novo-remedio">Colocar um remédio</button>' : ''}</section>
+      ${!meu && l.length ? d === h ? pedirLembrete(q, l) : `<p class="dica">Só ${NOMES[q]} marca aqui.</p>` : ''}${meu && !rs.length ? '<button class="botao" data-acao="novo-remedio">Colocar um remédio</button>' : ''}</section>
     ${rs.length ? `<section class="cartao">${cab('remedios', meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`, meu ? 'novo-remedio' : '', 'Novo remédio')}${vale.map(linhaRemedio).join('')}${fim.length ? `<p class="sub">Terminados</p>${fim.map(linhaRemedio).join('')}` : ''}${meu ? '<p class="dica fim">O aviso pode atrasar alguns minutos. Para remédio de horário rígido, use também o despertador do celular.</p>' : ''}</section>` : ''}`;
 };
-// Na tela inicial, dentro de "Hoje": a dose no meio do dia e, se passou meia hora, o que a outra não marcou
+// Passou da hora e a outra não marcou: o botão. Antes disso, a tela diz quando ele aparece
+function pedirLembrete(q, l) {
+  const n = NOMES[q], prox = l.find(x => !x.feito && x.falta < 0);
+  if (l.some(x => !x.feito && x.falta >= 0)) return `<button class="botao" data-acao="lembrar-remedio">Lembrar ${n}</button>`;
+  return `<p class="dica">${prox ? `Se ${n} não marcar o das ${esc(prox.hora)}, o botão para lembrar aparece aqui.` : `${n} já tomou todos de hoje.`}</p>`;
+}
+// Na tela inicial, antes do Mercado: os meus e os da outra lado a lado, trocando com o dedo ou pelos nomes
+function cartaoRemedios(depois) {
+  const lados = [eu, outraDe(eu)], h = hoje(), vale = q => remediosDe(q).some(i => !i.dados.fim || i.dados.fim >= h); if (!lados.some(vale)) return '';
+  const lado = q => {
+    const meu = q === eu, l = dosesDo(q, h).filter(x => !x.antes), falta = l.filter(x => !x.feito), foi = l.filter(x => x.feito), nomes = [...new Set(foi.map(x => x.r.nome))].join(', ');
+    return `<div role="group" aria-label="${meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`}">${falta.slice(0, 4).map(linhaDose).join('')}${falta.length > 4 ? `<p class="dica">e mais ${falta.length - 4}</p>` : ''}
+      ${foi.length ? `<div class="linha"><span class="tomou" aria-hidden="true">${ic('check')}</span><span class="corpo">${falta.length ? `Já ${foi.length === 1 ? 'tomado' : 'tomados'}: ${foi.length} de ${l.length}` : 'Tudo tomado hoje'}<small>${esc(nomes)}</small></span></div>` : ''}
+      ${l.length ? '' : `<p class="vazio">${vale(q) ? 'Nenhum remédio para hoje.' : meu ? 'Você ainda não colocou remédios.' : `${NOMES[q]} ainda não colocou remédios.`}</p>`}${meu ? depois : falta.length ? pedirLembrete(q, l) : ''}</div>`;
+  };
+  return `<section class="cartao" id="casa-remedios">${cabIr('Remédios', 'remedios')}<div class="seg-abas" role="group" aria-label="De quem">${lados.map((q, k) => `<button data-acao="rem-lado" data-n="${k}" aria-pressed="${k === (v.remLado || 0)}">${k ? NOMES[q] : 'Meus'}</button>`).join('')}</div><div class="paginas" id="rem-lados">${lados.map(lado).join('')}</div></section>`;
+}
+document.addEventListener('scroll', e => { // o nome aceso acompanha o dedo
+  if (e.target.id !== 'rem-lados') return; const k = Math.round(e.target.scrollLeft / e.target.clientWidth); if (k === (v.remLado || 0)) return;
+  v.remLado = k; e.target.parentElement.querySelectorAll('[data-acao=rem-lado]').forEach((b, n) => b.setAttribute('aria-pressed', n === k));
+}, true);
+// Na tela inicial, dentro de "Hoje": só o que está na hora, o meu e, se passou meia hora, o que a outra não marcou
 const dosesAtrasadas = q => dosesDo(q, hoje()).filter(x => !x.feito && x.falta >= 30);
 function linhaDoseHoje(x) {
   const passou = !x.feito && x.falta >= 30, sub = x.feito ? quandoTomou(x) : `${esc(x.hora)}${passou ? ', passou da hora' : x.falta >= 0 ? ', está na hora' : ''}`;
@@ -78,6 +98,7 @@ ENVIOS.remedio = (f, id) => {
   id = salvar('remedio', r, id); acertarCaixas(); if (!a) avisar(avisosAqui || !NUVEM ? 'Remédio guardado.' : 'Guardado. Ligue as notificações em Ajustes para receber o aviso.');
 };
 Object.assign(ACOES, {
+  'rem-lado': b => { const p = $('#rem-lados'); p.scrollTo({ left: b.dataset.n * p.clientWidth, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
   'rem-de': b => { v.remDe = b.dataset.q; v.remDia = ''; desenhar(); }, 'rem-meus': () => { v.remDe = eu; v.remDia = ''; irPara('remedios'); }, 'rem-outra': () => { v.remDe = outraDe(eu); v.remDia = ''; irPara('remedios'); },
   'rem-dia': b => { const d = somaDias(v.remDia || hoje(), +b.dataset.n); v.remDia = d === hoje() ? '' : d; desenhar(); },
   'novo-remedio': () => formRemedio(), remedio: b => formRemedio(b.dataset.id),

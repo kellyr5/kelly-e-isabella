@@ -249,7 +249,7 @@ async function abrirCopia(f) {
     await sincronizar(); if (NUVEM && estadoSync !== 'ok') throw 'Sem conexão. Para comparar com o que há hoje, preciso da internet.';
     let l; try { l = JSON.parse(await (await zip.get('dados.json')()).text()); } catch { throw 'O arquivo está incompleto. Tente outra cópia.'; }
     const tipos = Object.values(GRUPOS).flat(); if (!Array.isArray(l)) throw 'O arquivo está incompleto. Tente outra cópia.';
-    l = l.filter(i => i && /^[\w-]{1,120}$/.test(i.id) && tipos.includes(i.tipo) && i.dados && typeof i.dados === 'object');
+    l = l.filter(i => i && /^[\w-]{1,120}$/.test(i.id) && tipos.includes(i.tipo) && i.dados && typeof i.dados === 'object' && !(NUVEM && ['remedio', 'doses'].includes(i.tipo) && i.dados.quem !== eu));   // os remédios da outra, só ela traz de volta
     const nomes = nomesDocs(l.filter(i => i.tipo === 'documento')); restauro = { zip, nomes, faltam: l.filter(i => !itens[i.id] || itens[i.id].apagado), mudaram: l.filter(i => itens[i.id] && !itens[i.id].apagado && itens[i.id].tipo === i.tipo && !mesmos(itens[i.id].dados, i.dados)) };
     const { faltam, mudaram } = restauro, de = (x, t) => x.filter(i => t.includes(i.tipo)).length, linhas = Object.entries(GRUPOS).map(([n, t]) => [n, de(faltam, t), de(mudaram, t)]).filter(x => x[1] || x[2]);
     if (!folha.open) return;

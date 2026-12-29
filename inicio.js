@@ -25,13 +25,14 @@ function linhaHoje(x) {
 }
 // Compromisso que se repete aparece uma vez só, para não encher a lista
 const proximos = (ini, fim) => { const ja = new Set(); return ocorrencias(ini, fim).filter(o => !o.e.feito && !ja.has(o.id) && ja.add(o.id)); };
-// O que ainda falta vem primeiro, na ordem do dia, com os remédios no meio (o atrasado abre a lista); o que já foi fica recolhido no fim
+// O que ainda falta vem primeiro, na ordem do dia, com os remédios no meio (o atrasado abre a lista, depois o dela e a caixa que acabou); o que já foi fica recolhido no fim
 function cartaoHoje(meu, contas, am1) {
-  const m = agoraMin(), nota = x => x.atrasada ? -2 : x.ini ?? -1, l = [
+  const dela = dosesAtrasadas(outraDe(eu)), caixa = caixaHoje(), m = agoraMin(), nota = x => x.atrasada ? -2 : x.ini ?? -1, l = [
     ...meu.map(x => ({ em: nota(x), foi: x.tipo === 'tarefa' ? x.feito : x.tipo === 'aula' ? x.fim <= m && x.estado !== 'esquecida' : x.feito || x.fim <= m, html: linhaHoje(x) })),
     ...dosesDo(eu, hoje()).filter(x => !x.antes).map(x => ({ em: !x.feito && x.falta >= 30 ? -3 : minDe(x.hora), foi: !!x.feito, html: linhaDoseHoje(x) })),
+    ...(dela.length ? [{ em: -2.8, html: avisoDela(dela) }] : []), ...(caixa.urgente ? [{ em: -2.5, html: caixa.urgente }] : []),
   ].sort((a, b) => a.em - b.em), falta = l.filter(x => !x.foi), foi = l.filter(x => x.foi);
-  const dela = dosesAtrasadas(outraDe(eu)), extra = contas + linhasCaixaHoje() + (dela.length ? avisoDela(dela) : '');
+  const extra = contas + caixa.depois;
   return `<section class="cartao" id="hoje">${cabIr('Hoje', 'agenda', '', '', 'data-acao="ir-hoje"')}${falta.map(x => x.html).join('')}${extra}${falta.length || extra ? '' : `<p class="vazio">${foi.length ? 'Tudo feito por hoje.' : 'Nada marcado para hoje.'}</p>`}
       ${foi.length ? `<button class="ja-foi" data-acao="ja-foi" aria-expanded="${!!v.jaFoi}">Já foi hoje (${foi.length})${ic('depois')}</button>${v.jaFoi ? foi.map(x => x.html).join('') : ''}` : ''}
       ${am1.length ? `<p class="amanha">Amanhã: ${esc(am1[0].titulo)}${am1[0].ini === undefined ? '' : ` às ${relogio(am1[0].ini)}`}${am1.length > 1 ? ` e mais ${am1.length - 1}` : ''}</p>` : ''}</section>`;

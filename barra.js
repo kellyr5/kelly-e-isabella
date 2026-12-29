@@ -43,3 +43,15 @@ function arrastaFecha(el, eixo, sinal, pode) {
 arrastaFecha(barra, 'X', -1, () => !telaLarga.matches);
 arrastaFecha(folha, 'Y', 1, e => folha.scrollTop <= 0 && !!e.target.closest('.folha>.cab:first-child'));
 desenhar(); pintarAbas();
+
+/* ---------- atualizar a página continua onde a pessoa estava; abrir o app de novo começa no Início ---------- */
+const LUGAR = ['dia', 'mes', 'visao', 'aulaVisao', 'aulasDe', 'finDe', 'fin', 'remDe', 'remDia', 'filtro'];
+addEventListener('pagehide', () => { try { sessionStorage.setItem('lugar', JSON.stringify({ aba: v.aba, y: scrollY, em: hoje(), v: Object.fromEntries(LUGAR.filter(k => v[k] !== undefined).map(k => [k, v[k]])) })); } catch { /* sem espaço */ } });
+if (performance.getEntriesByType('navigation')[0]?.type === 'reload' && eu && !(NUVEM && !sessao)) {
+  let l = null; try { l = JSON.parse(sessionStorage.getItem('lugar')); } catch { /* começa no Início */ }
+  if (l && l.aba in TELAS) {
+    if (l.em === hoje()) Object.assign(v, l.v);
+    if (l.aba !== 'inicio') irSemMovimento(l.aba); else desenhar();
+    if (l.y && l.aba !== 'chat') addEventListener('load', () => requestAnimationFrame(() => { if (v.aba === l.aba && scrollY === 0) scrollTo(0, l.y); }));
+  }
+}

@@ -41,7 +41,18 @@ function cartaoCaixa(q) { // no alto da aba, com os botões que resolvem
       ${s.marcar ? `<div class="falta"><b>Marcar médico para renovar a receita</b><small>${esc(r.nome)}. ${quandoMedico(s)}</small>${meu ? `<div class="dupla"><button class="botao" data-acao="medico-marcar" data-id="${id}">Pôr na agenda</button><button class="botao leve" data-acao="medico-ok" data-id="${id}">Já marquei</button></div>` : ''}</div>` : ''}`;
   }).join('')}</section>`;
 }
-const linhasCaixaHoje = () => caixasDe(eu).map(({ i, s }) => [s.comprar && [`Comprar ${i.dados.nome}`, porQueComprar({ i, s })], s.marcar && ['Marcar médico', `Renovar a receita de ${i.dados.nome}`]].filter(Boolean).map(([t, p]) => `<button class="linha porta" data-acao="rem-meus"><i class="risco conta"></i><span class="corpo">${esc(t)}<small>${esc(p)}</small></span>${ic('depois')}</button>`).join('')).join('');
+// Na tela inicial: o que não dá até amanhã sobe; o que já está no Mercado não se repete; o que foi riscado lá vira "somar na caixa"
+function caixaHoje() {
+  const urgente = [], comprar = [], medico = [], ate = somaDias(hoje(), 1), nomes = l => l.map(x => x.i.dados.nome).join(', ');
+  const linha = (t, p, acao = 'rem-meus', id = '', forte = false) => `<button class="linha porta" data-acao="${acao}" data-id="${esc(id)}"><i class="risco conta"></i><span class="corpo">${esc(t)}<small class="${forte ? 'atraso' : ''}">${esc(p)}</small></span>${ic('depois')}</button>`;
+  for (const x of caixasDe(eu)) {
+    const { i, s } = x; if (s.marcar) medico.push(x); if (!s.comprar) continue;
+    const c = compras().filter(k => k.dados.nome === i.dados.nome), forte = s.acaba <= ate;
+    if (c.some(k => k.dados.comprado)) urgente.push(linha(`${i.dados.nome}: já comprou?`, 'Toque para somar na caixa', 'comprei-remedio', i.id));
+    else if (forte) urgente.push(linha(`Comprar ${i.dados.nome}`, porQueComprar(x), 'rem-meus', '', true)); else if (!c.length) comprar.push(x);
+  }
+  return { urgente: urgente.join(''), depois: (comprar.length ? linha(comprar.length > 1 ? `Comprar ${comprar.length} remédios` : `Comprar ${nomes(comprar)}`, comprar.length > 1 ? nomes(comprar) : porQueComprar(comprar[0])) : '') + (medico.length ? linha('Marcar médico', `Renovar a receita de ${nomes(medico)}`) : '') };
+}
 
 /* ---------- formulário ---------- */
 const num = (nome, valor, extra = '') => `<input name="${nome}" type="number" inputmode="decimal" min="0" max="9999" step="any" value="${valor ?? ''}" ${extra}>`;
@@ -87,3 +98,9 @@ Object.assign(ACOES, {
   'medico-marcar': b => { formEvento(undefined, hoje()); v.medicoDe = b.dataset.id; const t = $('[name=titulo]', folha), q = $(`[name=quem][value=${eu}]`, folha); t.value = 'Médico: renovar receita'; if (q) q.checked = true; },
   'medico-ok': b => { mudar(b.dataset.id, { receita: { ...itens[b.dataset.id].dados.receita, marcado: hoje() } }); avisar('Combinado. Quando tiver a receita nova, atualize as caixas no remédio.'); },
 });
+// Riscar o remédio no Mercado oferece somar na caixa
+const riscarCompra = ACOES.marcar;
+ACOES.marcar = b => {
+  riscarCompra(b); const c = itens[b.dataset.id]?.dados, i = c?.comprado && remediosDe(eu).find(k => k.dados.caixa && k.dados.nome === c.nome && situacaoCaixa(k));
+  if (i) avisar(`Comprou ${i.dados.nome}?`, { rotulo: 'Somar na caixa', fazer: () => ACOES['comprei-remedio']({ dataset: { id: i.id } }) });
+};

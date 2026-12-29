@@ -107,3 +107,4 @@ Desde a versão de novembro de 2026, ele bloqueia configuração por link. Ligue
 - Remédios (`remedios.js`): avisos, botão de lembrar e remédio que só a dona vê usam `nuvem/16-remedios.sql`, que se roda depois do 15.
 - Caixa do remédio e receita (`caixa.js`): o que resta é calculado pelas doses marcadas depois da contagem; os avisos usam `nuvem/17-caixa-do-remedio.sql`, que se roda depois do 16.
 - Botão "Tomei" no aviso: `nuvem/18-botao-tomei.sql`, depois do 17 (se rodar o 16 de novo, rode o 18 em seguida). O aviso leva um código que só marca aquela dose; `sw.js` chama `remedio_tomei` com ele.
+- Só a dona marca os próprios remédios: `nuvem/19-cada-uma-marca-o-seu.sql`, depois do 18.

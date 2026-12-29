@@ -27,7 +27,7 @@ function linhaDose(x) {
   const sub = x.feito ? quandoTomou(x) : passado ? 'Não foi marcado' : atrasou ? (meu ? 'Passou da hora' : 'Ainda não marcou') : x.falta >= 0 ? 'Está na hora' : '';
   const miolo = `<span class="hora-dose">${esc(x.hora)}</span><span class="corpo">${esc(x.r.nome)}<small>${[esc(x.r.dose), sub && `<span class="${atrasou ? 'atraso' : ''}">${x.r.dose ? sub[0].toLowerCase() + sub.slice(1) : sub}</span>`].filter(Boolean).join(', ')}</small></span>`;
   return meu && x.d <= hoje() ? `<div class="linha dose ${x.feito ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!x.feito}" data-acao="tomei" data-id="${esc(x.i.id)}" data-dia="${x.d}" data-hora="${esc(x.hora)}"><span class="check">${x.feito ? ic('check') : ''}</span>${miolo}</button></div>`
-    : `<div class="linha dose ${x.feito ? 'feito' : ''}">${meu ? '' : `<span class="check" role="img" aria-label="${x.feito ? 'tomado' : 'não marcado'}">${x.feito ? ic('check') : ''}</span>`}${miolo}</div>`;
+    : `<div class="linha dose ${x.feito ? 'feito' : ''}">${miolo}${!meu && x.feito ? `<span class="tomou" role="img" aria-label="tomado">${ic('check')}</span>` : ''}</div>`;   // o da outra não tem círculo: é só para ver
 }
 const diasDoRem = r => !r.dias?.length || r.dias.length === 7 ? 'todo dia' : r.dias.map(n => LETRAS[n]).join(', ');
 const prazoDoRem = r => !r.fim ? '' : r.fim < hoje() ? `terminou em ${fmt(r.fim, { day: '2-digit', month: '2-digit' })}` : `até ${fmt(r.fim, { day: '2-digit', month: '2-digit' })}`;
@@ -41,6 +41,7 @@ TELAS.remedios = () => {
   return `<div class="seg-abas" role="group" aria-label="De quem">${[eu, outraDe(eu)].map(k => `<button data-acao="rem-de" data-q="${k}" aria-pressed="${k === q}">${k === eu ? 'Meus' : NOMES[k]}</button>`).join('')}</div>
     ${cartaoCaixa(q)}<section class="cartao" id="doses"><div class="nav"><button data-acao="rem-dia" data-n="-1" aria-label="Dia anterior">${ic('antes')}</button><b>${nomeDia}</b><button data-acao="rem-dia" data-n="1" aria-label="Próximo dia">${ic('depois')}</button></div>
       ${valem && d <= h ? `<p class="sub">${ok === valem ? 'Tudo tomado' : `${ok} de ${valem} ${valem === 1 ? 'tomado' : 'tomados'}`}</p>` : ''}${l.map(linhaDose).join('') || `<p class="vazio">${vale.length ? 'Nenhum remédio neste dia.' : meu ? 'Coloque um remédio e o app avisa na hora de tomar.' : `${NOMES[q]} ainda não colocou nenhum remédio.`}</p>`}
+      ${!meu && l.length ? `<p class="dica">Só ${NOMES[q]} marca aqui. Você acompanha${devendo ? ' e pode lembrar' : ''}.</p>` : ''}
       ${devendo ? `<button class="botao" data-acao="lembrar-remedio">Lembrar ${NOMES[q]}</button>` : ''}${meu && !rs.length ? '<button class="botao" data-acao="novo-remedio">Colocar um remédio</button>' : ''}</section>
     ${rs.length ? `<section class="cartao">${cab('remedios', meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`, meu ? 'novo-remedio' : '', 'Novo remédio')}${vale.map(linhaRemedio).join('')}${fim.length ? `<p class="sub">Terminados</p>${fim.map(linhaRemedio).join('')}` : ''}${meu ? '<p class="dica fim">O aviso pode atrasar alguns minutos. Para remédio de horário rígido, use também o despertador do celular.</p>' : ''}</section>` : ''}`;
 };
@@ -50,7 +51,7 @@ function linhaDoseHoje(x) {
   const passou = !x.feito && x.falta >= 30, sub = x.feito ? quandoTomou(x) : `${esc(x.hora)}${passou ? ', passou da hora' : x.falta >= 0 ? ', está na hora' : ''}`;
   return `<div class="linha dose ${x.feito ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!x.feito}" data-acao="tomei" data-id="${esc(x.i.id)}" data-dia="${x.d}" data-hora="${esc(x.hora)}"><span class="check">${x.feito ? ic('check') : ''}</span><span class="corpo">${esc(x.r.nome)}${x.r.dose ? `, ${esc(x.r.dose)}` : ''}<small class="${passou ? 'atraso' : ''}">${sub}</small></span></button><button class="ico" data-acao="rem-meus" aria-label="Ver meus remédios">${ic('remedios')}</button></div>`;
 }
-const avisoDela = l => `<button class="linha porta" data-acao="rem-outra"><i class="risco ${outraDe(eu)}"></i><span class="corpo">${NOMES[outraDe(eu)]} ainda não marcou o remédio<small>${l.map(x => `${esc(x.r.nome)}, ${esc(x.hora)}`).join(' · ')}</small></span>${ic('depois')}</button>`;
+const avisoDela = l => `<div class="linha dela"><i class="risco ${outraDe(eu)}"></i><button class="corpo" data-acao="rem-outra">${NOMES[outraDe(eu)]} ainda não marcou o remédio<small>${l.map(x => `${esc(x.r.nome)}, ${esc(x.hora)}`).join(' · ')}</small></button><button class="botao leve" data-acao="lembrar-remedio">Lembrar</button></div>`;
 const campoHora = h => `<div class="hora-rem"><input name="hora" type="time" required aria-label="Horário" value="${esc(h)}"><button type="button" class="ico" data-acao="tira-hora" aria-label="Tirar este horário">${ic('fechar')}</button></div>`;
 function formRemedio(id) {
   const r = itens[id]?.dados || { horas: ['08:00'], dias: [], inicio: hoje() }, todo = !r.dias?.length;
@@ -111,4 +112,12 @@ async function lerRecados() {
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.tomei) lerRecados(); });
 addEventListener('load', () => setTimeout(lerRecados, 300)); document.addEventListener('visibilitychange', () => { if (!document.hidden) lerRecados(); });
+// Quem usa o celular é a dona da conta: assim ninguém marca pela outra (o banco também não deixa, nuvem/19)
+async function conferirDona(trocou) {
+  if (!NUVEM || !sessao || !eu) return; const q = await rpc('meu_quem').catch(() => null); if (!(q in NOMES) || q === eu) return;
+  eu = q; gravar('eu', eu); desenhar(); if (!trocou) return;
+  if (folha.open) ajustes('aparelho'); avisar(`Este celular está na conta de ${NOMES[q]}.`);
+}
+addEventListener('load', () => setTimeout(conferirDona, 1200)); document.addEventListener('change', e => { if (e.target.name === 'eu') conferirDona(true); });
+const souDaqui = ACOES.sou; ACOES.sou = b => { souDaqui(b); conferirDona(true); };
 setInterval(() => { if (!document.hidden && !folha.open && (v.aba === 'remedios' || (v.aba === 'inicio' && lista('remedio').length))) desenhar(); }, 60000);   // "está na hora" aparece sozinho

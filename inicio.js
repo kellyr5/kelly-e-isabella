@@ -31,7 +31,7 @@ function cartaoHoje(meu, contas, am1) {
     ...meu.map(x => ({ em: nota(x), foi: x.tipo === 'tarefa' ? x.feito : x.tipo === 'aula' ? x.fim <= m && x.estado !== 'esquecida' : x.feito || x.fim <= m, html: linhaHoje(x) })),
     ...dosesDo(eu, hoje()).filter(x => !x.antes).map(x => ({ em: !x.feito && x.falta >= 30 ? -3 : minDe(x.hora), foi: !!x.feito, html: linhaDoseHoje(x) })),
   ].sort((a, b) => a.em - b.em), falta = l.filter(x => !x.foi), foi = l.filter(x => x.foi);
-  const dela = dosesAtrasadas(outraDe(eu)), extra = contas + (dela.length ? avisoDela(dela) : '');
+  const dela = dosesAtrasadas(outraDe(eu)), extra = contas + linhasCaixaHoje() + (dela.length ? avisoDela(dela) : '');
   return `<section class="cartao" id="hoje">${cabIr('Hoje', 'agenda', '', '', 'data-acao="ir-hoje"')}${falta.map(x => x.html).join('')}${extra}${falta.length || extra ? '' : `<p class="vazio">${foi.length ? 'Tudo feito por hoje.' : 'Nada marcado para hoje.'}</p>`}
       ${foi.length ? `<button class="ja-foi" data-acao="ja-foi" aria-expanded="${!!v.jaFoi}">Já foi hoje (${foi.length})${ic('depois')}</button>${v.jaFoi ? foi.map(x => x.html).join('') : ''}` : ''}
       ${am1.length ? `<p class="amanha">Amanhã: ${esc(am1[0].titulo)}${am1[0].ini === undefined ? '' : ` às ${relogio(am1[0].ini)}`}${am1.length > 1 ? ` e mais ${am1.length - 1}` : ''}</p>` : ''}</section>`;

@@ -32,14 +32,14 @@ function linhaDose(x) {
 const diasDoRem = r => !r.dias?.length || r.dias.length === 7 ? 'todo dia' : r.dias.map(n => LETRAS[n]).join(', ');
 const prazoDoRem = r => !r.fim ? '' : r.fim < hoje() ? `terminou em ${fmt(r.fim, { day: '2-digit', month: '2-digit' })}` : `até ${fmt(r.fim, { day: '2-digit', month: '2-digit' })}`;
 function linhaRemedio(i) {
-  const r = i.dados, sub = [r.horas.join(', '), diasDoRem(r), prazoDoRem(r), r.privado && 'só você vê'].filter(Boolean).join(' · '), corpo = `<span class="corpo">${esc(r.nome)}<small>${esc(sub)}</small></span>`;
+  const r = i.dados, sub = [r.horas.join(', '), diasDoRem(r), prazoDoRem(r), r.privado && 'só você vê'].filter(Boolean).join(' · '), corpo = `<span class="corpo">${esc(r.nome)}<small>${esc(sub)}</small>${textoCaixa(i)}</span>`;
   return r.quem === eu ? `<button class="linha porta" data-acao="remedio" data-id="${esc(i.id)}">${corpo}${ic('depois')}</button>` : `<div class="linha">${corpo}</div>`;
 }
 TELAS.remedios = () => {
   const q = deQuemRem(), meu = q === eu, h = hoje(), d = v.remDia || h, l = dosesDo(q, d), ok = l.filter(x => x.feito).length, valem = l.filter(x => !x.antes).length, rs = remediosDe(q).sort((a, b) => a.dados.nome.localeCompare(b.dados.nome)), vale = rs.filter(i => !i.dados.fim || i.dados.fim >= h), fim = rs.filter(i => i.dados.fim && i.dados.fim < h);
   const devendo = !meu && d === h && l.some(x => !x.feito && x.falta >= 0), nomeDia = d === h ? 'Hoje' : d === somaDias(h, -1) ? 'Ontem' : d === somaDias(h, 1) ? 'Amanhã' : maiuscula(fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, ''));
   return `<div class="seg-abas" role="group" aria-label="De quem">${[eu, outraDe(eu)].map(k => `<button data-acao="rem-de" data-q="${k}" aria-pressed="${k === q}">${k === eu ? 'Meus' : NOMES[k]}</button>`).join('')}</div>
-    <section class="cartao" id="doses"><div class="nav"><button data-acao="rem-dia" data-n="-1" aria-label="Dia anterior">${ic('antes')}</button><b>${nomeDia}</b><button data-acao="rem-dia" data-n="1" aria-label="Próximo dia">${ic('depois')}</button></div>
+    ${cartaoCaixa(q)}<section class="cartao" id="doses"><div class="nav"><button data-acao="rem-dia" data-n="-1" aria-label="Dia anterior">${ic('antes')}</button><b>${nomeDia}</b><button data-acao="rem-dia" data-n="1" aria-label="Próximo dia">${ic('depois')}</button></div>
       ${valem && d <= h ? `<p class="sub">${ok === valem ? 'Tudo tomado' : `${ok} de ${valem} ${valem === 1 ? 'tomado' : 'tomados'}`}</p>` : ''}${l.map(linhaDose).join('') || `<p class="vazio">${vale.length ? 'Nenhum remédio neste dia.' : meu ? 'Coloque um remédio e o app avisa na hora de tomar.' : `${NOMES[q]} ainda não colocou nenhum remédio.`}</p>`}
       ${devendo ? `<button class="botao" data-acao="lembrar-remedio">Lembrar ${NOMES[q]}</button>` : ''}${meu && !rs.length ? '<button class="botao" data-acao="novo-remedio">Colocar um remédio</button>' : ''}</section>
     ${rs.length ? `<section class="cartao">${cab('remedios', meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`, meu ? 'novo-remedio' : '', 'Novo remédio')}${vale.map(linhaRemedio).join('')}${fim.length ? `<p class="sub">Terminados</p>${fim.map(linhaRemedio).join('')}` : ''}${meu ? '<p class="dica fim">O aviso pode atrasar alguns minutos. Para remédio de horário rígido, use também o despertador do celular.</p>' : ''}</section>` : ''}`;
@@ -58,6 +58,7 @@ function formRemedio(id) {
     <div class="campo" role="group" aria-label="Horários">Horários<div id="horas-rem">${r.horas.map(campoHora).join('')}</div><button type="button" class="botao leve" data-acao="mais-hora">Outro horário</button></div>
     <div class="campo" role="group" aria-label="Dias da semana">Dias<div class="marcas dias-rem">${LETRAS.map((n, k) => `<label><input type="checkbox" name="dia" value="${k}" ${todo || r.dias.includes(k) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
     <div class="dupla">${campo('Começa em', `<input name="inicio" type="date" required value="${esc(r.inicio)}">`)}${campo('Último dia (opcional)', `<input name="fim" type="date" value="${esc(r.fim)}">`)}</div>
+    ${camposCaixa(id, r)}
     <label class="opcao"><input type="checkbox" name="mostrar" ${r.mostrar ? 'checked' : ''}><span>Mostrar o nome no aviso<small>Desligado, a tela bloqueada diz só “Hora do seu remédio”.</small></span></label>
     <label class="opcao"><input type="checkbox" name="privado" ${r.privado ? 'checked' : ''}><span>Só eu vejo este remédio<small>${NOMES[outraDe(eu)]} não vê o nome, nem se você tomou.</small></span></label>
     ${rodape(id, `${!r.fim || r.fim >= hoje() ? `<button type="button" class="botao leve" data-acao="parar-remedio" data-id="${esc(id)}">Parei de tomar</button>` : ''}<button type="button" class="botao perigo" data-acao="apagar-remedio" data-id="${esc(id)}">Apagar com o histórico</button>`)}</form>`);
@@ -67,12 +68,13 @@ ENVIOS.remedio = (f, id) => {
   const form = $('form[data-form=remedio]', folha), horas = [...new Set([...form.querySelectorAll('[name=hora]')].map(x => x.value).filter(Boolean))].sort(), dias = [...form.querySelectorAll('[name=dia]:checked')].map(x => +x.value), a = itens[id]?.dados;
   if (!horas.length) throw 'Coloque pelo menos um horário.'; if (!dias.length) throw 'Escolha pelo menos um dia da semana.'; if (f.fim && f.fim < f.inicio) throw 'O último dia precisa ser depois do começo.';
   const r = { nome: f.nome.trim(), dose: f.dose.trim(), horas, dias: dias.length === 7 ? [] : dias, inicio: f.inicio, fim: f.fim || '', mostrar: !!f.mostrar, privado: !!f.privado, quem: eu, mudou: a ? a.mudou || '' : hoje(), criado: a ? a.criado || '' : `${hoje()}|${relogio(agoraMin())}` };
+  lerCaixa(f, id, r);
   if (a && ['horas', 'dias', 'inicio', 'fim'].some(k => String(a[k] || '') !== String(r[k]))) r.mudou = hoje();
   if (a && !!a.privado !== r.privado) { // nasce de novo com outro número: assim o antigo some do outro celular, em vez de ficar parado lá
     const novo = novoId(), meses = mesesDe(id); for (const m of meses) { salvar('doses', { ...m.dados, rem: novo, privado: r.privado }, `rm-${novo}-${m.id.slice(-7)}`); apagar(m.id); }
     apagar(id); id = novo;
   }
-  salvar('remedio', r, id); if (!a) avisar(avisosAqui || !NUVEM ? 'Remédio guardado.' : 'Guardado. Ligue as notificações em Ajustes para receber o aviso.');
+  id = salvar('remedio', r, id); acertarCaixas(); if (!a) avisar(avisosAqui || !NUVEM ? 'Remédio guardado.' : 'Guardado. Ligue as notificações em Ajustes para receber o aviso.');
 };
 Object.assign(ACOES, {
   'rem-de': b => { v.remDe = b.dataset.q; v.remDia = ''; desenhar(); }, 'rem-meus': () => { v.remDe = eu; v.remDia = ''; irPara('remedios'); }, 'rem-outra': () => { v.remDe = outraDe(eu); v.remDia = ''; irPara('remedios'); },
@@ -81,8 +83,8 @@ Object.assign(ACOES, {
   'mais-hora': () => { $('#horas-rem', folha).insertAdjacentHTML('beforeend', campoHora('')); [...folha.querySelectorAll('[name=hora]')].at(-1).focus(); },
   'tira-hora': b => { if (folha.querySelectorAll('.hora-rem').length > 1) b.closest('.hora-rem').remove(); else avisar('O remédio precisa de pelo menos um horário.'); },
   tomei: b => {
-    const { id, dia, hora } = b.dataset, r = itens[id]?.dados; if (!r || r.quem !== eu) return; const f = { ...feitosDe(id, dia) }, k = `${dia}|${hora}`, n = new Date();
-    if (f[k]) delete f[k]; else f[k] = `${iso(n)}T${p2(n.getHours())}:${p2(n.getMinutes())}`;
+    const { id, dia, hora } = b.dataset, r = itens[id]?.dados; if (!r || r.quem !== eu) return; const f = { ...feitosDe(id, dia) }, k = `${dia}|${hora}`;
+    if (f[k]) delete f[k]; else f[k] = momento();
     salvar('doses', { quem: eu, rem: id, privado: !!r.privado, feitos: f }, idDoses(id, dia)); if (f[k]) avisar('Marcado como tomado.', { rotulo: 'Desfazer', fazer: () => { if (feitosDe(id, dia)[k]) ACOES.tomei(b); } });
   },
   'parar-remedio': b => { const i = itens[b.dataset.id], h = hoje(); salvar('remedio', { ...i.dados, fim: somaDias(h, -1), inicio: i.dados.inicio < h ? i.dados.inicio : somaDias(h, -1), mudou: h }, i.id); folha.close(); avisar('Pronto. O histórico continua guardado.'); },

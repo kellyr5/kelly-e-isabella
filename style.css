@@ -461,3 +461,6 @@ button,input,select,label{touch-action:manipulation}dialog{overscroll-behavior:c
 #hoje .dose .ico svg{width:20px;height:20px;color:var(--suave)}#hoje .cab{margin-bottom:0}#hoje .linha{border-top:1px solid var(--linha)}#hoje .cab+.linha{border-top:0}
 .ja-foi{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;border-top:1px solid var(--linha);color:var(--suave);font-weight:560;font-size:14.5px}.ja-foi svg{width:18px;height:18px;transition:transform .15s}.ja-foi[aria-expanded=true] svg{transform:rotate(90deg)}
 #casa-mercado .desliza{align-items:stretch;margin-top:8px}
+/* caixa do remédio */
+.falta{padding:12px 0 4px;border-top:1px solid var(--linha)}.cab+.falta{border-top:0;padding-top:0}.falta b{display:block;font-weight:600}.falta small{display:block;color:var(--suave);font-size:14px;margin:2px 0 8px}.falta .dupla .botao{margin:0 0 8px}.falta .dupla>*{flex:1;width:auto}.na-lista{text-align:center;display:grid;place-items:center;color:var(--suave);font-size:14.5px;min-height:46px}
+#campos-caixa,#campos-receita{border-left:3px solid var(--linha);padding-left:14px;margin:4px 0 4px 6px}#campos-caixa .dupla{align-items:end}#campos-caixa .dupla input{min-height:48px}

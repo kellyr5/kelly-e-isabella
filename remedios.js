@@ -21,7 +21,7 @@ function dosesDo(q, d) { // antes da última mudança de horário, só vale o qu
   }
   return l.sort((a, b) => a.hora.localeCompare(b.hora) || a.r.nome.localeCompare(b.r.nome));
 }
-const quandoTomou = x => x.feito.slice(0, 10) === x.d ? `Tomado às ${x.feito.slice(11, 16)}` : `Tomado, marcado em ${fmt(x.feito.slice(0, 10), { day: '2-digit', month: '2-digit' })}`;
+const quandoTomou = x => x.feito.slice(0, 10) === x.d ? `Tomado às ${x.feito.slice(11, 16)}` : `Tomado, marcado em ${fmt(x.feito.slice(0, 10), { day: '2-digit', month: '2-digit' })} às ${x.feito.slice(11, 16)}`;
 function linhaDose(x) {
   const meu = x.r.quem === eu, atrasou = !x.feito && x.falta >= 30, passado = x.d < hoje();
   const sub = x.feito ? quandoTomou(x) : passado ? 'Não foi marcado' : atrasou ? (meu ? 'Passou da hora' : 'Ainda não marcou') : x.falta >= 0 ? 'Está na hora' : '';
@@ -54,9 +54,9 @@ function pedirLembrete(q, l) {
 function parteRemedios(depois) {
   const lados = [eu, outraDe(eu)], h = hoje(), vale = q => remediosDe(q).some(i => !i.dados.fim || i.dados.fim >= h);
   const lado = q => {
-    const meu = q === eu, l = dosesDo(q, h).filter(x => !x.antes), falta = l.filter(x => !x.feito), foi = l.filter(x => x.feito), nomes = [...new Set(foi.map(x => x.r.nome))].join(', ');
+    const meu = q === eu, l = dosesDo(q, h).filter(x => !x.antes), falta = l.filter(x => !x.feito), foi = l.filter(x => x.feito);
     return `<div role="group" aria-label="${meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`}">${falta.slice(0, 4).map(linhaDose).join('')}${falta.length > 4 ? `<p class="dica">e mais ${falta.length - 4}</p>` : ''}
-      ${foi.length ? `<div class="linha"><span class="tomou" aria-hidden="true">${ic('check')}</span><span class="corpo">${falta.length ? `Já ${foi.length === 1 ? 'tomado' : 'tomados'}: ${foi.length} de ${l.length}` : 'Tudo tomado hoje'}<small>${esc(nomes)}</small></span></div>` : ''}
+      ${foi.length ? `<div class="linha"><span class="tomou" aria-hidden="true">${ic('check')}</span><span class="corpo">${falta.length ? `Já ${foi.length === 1 ? 'tomado' : 'tomados'}: ${foi.length} de ${l.length}` : 'Tudo tomado hoje'}${foi.map(x => `<small>${esc(x.r.nome)}, às ${x.feito.slice(11, 16)}</small>`).join('')}</span></div>` : ''}
       ${l.length ? '' : `<p class="vazio">${vale(q) ? 'Nenhum remédio para hoje.' : meu ? 'Você ainda não colocou remédios.' : `${NOMES[q]} ainda não colocou remédios.`}</p>`}${meu ? depois : falta.length ? pedirLembrete(q, l) : ''}</div>`;
   };
   const conta = q => { const l = dosesDo(q, h).filter(x => !x.antes); return l.length ? `${l.filter(x => x.feito).length} de ${l.length}` : ''; }, a = conta(eu), b = conta(lados[1]), atraso = lados.some(q => dosesAtrasadas(q).length);
@@ -109,7 +109,7 @@ Object.assign(ACOES, {
   tomei: b => {
     const { id, dia, hora } = b.dataset, r = itens[id]?.dados; if (!r || r.quem !== eu) return; const f = { ...feitosDe(id, dia) }, k = `${dia}|${hora}`;
     if (f[k]) delete f[k]; else f[k] = momento();
-    salvar('doses', { quem: eu, rem: id, privado: !!r.privado, feitos: f }, idDoses(id, dia)); if (!dosesDo(eu, dia).some(x => x.hora === hora && !x.feito)) fecharAvisos(`remedio-${hora}`); if (f[k]) avisar('Marcado como tomado.', { rotulo: 'Desfazer', fazer: () => { if (feitosDe(id, dia)[k]) ACOES.tomei(b); } });
+    salvar('doses', { quem: eu, rem: id, privado: !!r.privado, feitos: f }, idDoses(id, dia)); if (!dosesDo(eu, dia).some(x => x.hora === hora && !x.feito)) fecharAvisos(`remedio-${hora}`); if (f[k]) avisar(`Marcado às ${f[k].slice(11, 16)}.`, { rotulo: 'Desfazer', fazer: () => { if (feitosDe(id, dia)[k]) ACOES.tomei(b); } });
   },
   'parar-remedio': b => { const i = itens[b.dataset.id], h = hoje(); salvar('remedio', { ...i.dados, fim: somaDias(h, -1), inicio: i.dados.inicio < h ? i.dados.inicio : somaDias(h, -1), mudou: h }, i.id); folha.close(); avisar('Pronto. O histórico continua guardado.'); },
   'apagar-remedio': b => { const id = b.dataset.id; if (!confirm('Apagar este remédio e tudo o que foi marcado nele? Não dá para desfazer.')) return; for (const m of mesesDe(id)) apagar(m.id); apagar(id); folha.close(); avisar('Apagado.'); },

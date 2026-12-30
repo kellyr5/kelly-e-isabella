@@ -48,7 +48,7 @@ const proximos = (ini, fim) => { const ja = new Set(); return ocorrencias(ini, f
 function cartaoHoje(meu, contas, am1) {
   const dela = dosesAtrasadas(outraDe(eu)), caixa = caixaHoje(), m = agoraMin(), nota = x => x.atrasada ? -2 : x.ini ?? -1, l = [
     ...meu.map(x => ({ em: nota(x), foi: x.tipo === 'tarefa' ? x.feito : x.tipo === 'aula' ? x.fim <= m && x.estado !== 'esquecida' : x.feito || x.fim <= m, html: linhaHoje(x) })),
-    ...dosesDo(eu, hoje()).filter(x => !x.antes && !x.feito && x.falta >= 0).map(x => ({ em: x.falta >= 30 ? -3 : -2.9, html: linhaDoseHoje(x) })),
+    ...[...dosesDaNoite(eu), ...dosesDo(eu, hoje())].filter(x => !x.antes && !x.feito && x.falta >= 0).map(x => ({ em: x.falta >= 30 ? -3 : -2.9, html: linhaDoseHoje(x) })),
     ...(dela.length ? [{ em: -2.8, html: avisoDela(dela) }] : []), ...(caixa.urgente ? [{ em: -2.5, html: caixa.urgente }] : []),
   ].sort((a, b) => a.em - b.em), falta = l.filter(x => !x.foi), foi = l.filter(x => x.foi);
   const extra = contas;

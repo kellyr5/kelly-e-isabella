@@ -21,11 +21,13 @@ function dosesDo(q, d) { // antes da última mudança de horário, só vale o qu
   }
   return l.sort((a, b) => a.hora.localeCompare(b.hora) || a.r.nome.localeCompare(b.r.nome));
 }
+// Meia-noite não apaga o remédio da noite: até as 6 da manhã, o de ontem (das 18:00 em diante) que ninguém marcou continua pedindo
+const dosesDaNoite = q => agoraMin() >= 360 ? [] : dosesDo(q, somaDias(hoje(), -1)).filter(x => !x.feito && !x.antes && x.hora >= '18:00').map(x => ({ ...x, ontem: true, falta: agoraMin() + 1440 - minDe(x.hora) }));
 const quandoTomou = x => x.feito.slice(0, 10) === x.d ? `Tomado às ${x.feito.slice(11, 16)}` : `Tomado, marcado em ${fmt(x.feito.slice(0, 10), { day: '2-digit', month: '2-digit' })} às ${x.feito.slice(11, 16)}`;
 function linhaDose(x) {
-  const meu = x.r.quem === eu, atrasou = !x.feito && x.falta >= 30, passado = x.d < hoje();
+  const meu = x.r.quem === eu, atrasou = !x.feito && x.falta >= 30, passado = x.d < hoje() && !x.ontem;
   const sub = x.feito ? quandoTomou(x) : passado ? 'Não foi marcado' : atrasou ? (meu ? 'Passou da hora' : 'Ainda não marcou') : x.falta >= 0 ? 'Está na hora' : '';
-  const miolo = `<span class="hora-dose">${esc(x.hora)}</span><span class="corpo">${esc(x.r.nome)}<small>${[esc(x.r.dose), sub && `<span class="${atrasou ? 'atraso' : ''}">${x.r.dose ? sub[0].toLowerCase() + sub.slice(1) : sub}</span>`].filter(Boolean).join(', ')}</small></span>`;
+  const miolo = `<span class="hora-dose">${esc(x.hora)}</span><span class="corpo">${esc(x.r.nome)}<small>${[x.ontem && 'De ontem', esc(x.r.dose), sub && `<span class="${atrasou ? 'atraso' : ''}">${x.r.dose || x.ontem ? sub[0].toLowerCase() + sub.slice(1) : sub}</span>`].filter(Boolean).join(', ')}</small></span>`;
   return meu && x.d <= hoje() ? `<div class="linha dose ${x.feito ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!x.feito}" data-acao="tomei" data-id="${esc(x.i.id)}" data-dia="${x.d}" data-hora="${esc(x.hora)}"><span class="check">${x.feito ? ic('check') : ''}</span>${miolo}</button></div>`
     : `<div class="linha dose ${x.feito ? 'feito' : ''}">${miolo}${!meu && x.feito ? `<span class="tomou" role="img" aria-label="tomado">${ic('check')}</span>` : ''}</div>`;   // o da outra não tem círculo: é só para ver
 }
@@ -36,12 +38,12 @@ function linhaRemedio(i) {
   return r.quem === eu ? `<button class="linha porta" data-acao="remedio" data-id="${esc(i.id)}">${corpo}${ic('depois')}</button>` : `<div class="linha">${corpo}</div>`;
 }
 TELAS.remedios = () => {
-  const q = deQuemRem(), meu = q === eu, h = hoje(), d = v.remDia || h, l = dosesDo(q, d), ok = l.filter(x => x.feito).length, valem = l.filter(x => !x.antes).length, rs = remediosDe(q).sort((a, b) => a.dados.nome.localeCompare(b.dados.nome)), vale = rs.filter(i => !i.dados.fim || i.dados.fim >= h), fim = rs.filter(i => i.dados.fim && i.dados.fim < h);
+  const q = deQuemRem(), meu = q === eu, h = hoje(), d = v.remDia || h, l = dosesDo(q, d), noite = d === h ? dosesDaNoite(q) : [], cobra = d === h ? [...noite, ...l] : d === somaDias(h, -1) ? dosesDaNoite(q) : [], ok = l.filter(x => x.feito).length, valem = l.filter(x => !x.antes).length, rs = remediosDe(q).sort((a, b) => a.dados.nome.localeCompare(b.dados.nome)), vale = rs.filter(i => !i.dados.fim || i.dados.fim >= h), fim = rs.filter(i => i.dados.fim && i.dados.fim < h);
   const nomeDia = d === h ? 'Hoje' : d === somaDias(h, -1) ? 'Ontem' : d === somaDias(h, 1) ? 'Amanhã' : maiuscula(fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, ''));
   return `<div class="seg-abas" role="group" aria-label="De quem">${[eu, outraDe(eu)].map(k => `<button data-acao="rem-de" data-q="${k}" aria-pressed="${k === q}">${k === eu ? 'Meus' : NOMES[k]}</button>`).join('')}</div>
     ${cartaoCaixa(q)}<section class="cartao" id="doses"><div class="nav"><button data-acao="rem-dia" data-n="-1" aria-label="Dia anterior">${ic('antes')}</button><b>${nomeDia}</b><button data-acao="rem-dia" data-n="1" aria-label="Próximo dia">${ic('depois')}</button></div>
-      ${valem && d <= h ? `<p class="sub">${ok === valem ? 'Tudo tomado' : `${ok} de ${valem} ${valem === 1 ? 'tomado' : 'tomados'}`}</p>` : ''}${l.map(linhaDose).join('') || `<p class="vazio">${vale.length ? 'Nenhum remédio neste dia.' : meu ? 'Coloque um remédio e o app avisa na hora de tomar.' : `${NOMES[q]} ainda não colocou nenhum remédio.`}</p>`}
-      ${!meu && l.length ? d === h ? pedirLembrete(q, l) : `<p class="dica">Só ${NOMES[q]} marca aqui.</p>` : ''}${meu && !rs.length ? '<button class="botao" data-acao="novo-remedio">Colocar um remédio</button>' : ''}</section>
+      ${valem && d <= h ? `<p class="sub">${ok === valem ? 'Tudo tomado' : `${ok} de ${valem} ${valem === 1 ? 'tomado' : 'tomados'}`}</p>` : ''}${[...noite, ...l].map(linhaDose).join('') || `<p class="vazio">${vale.length ? 'Nenhum remédio neste dia.' : meu ? 'Coloque um remédio e o app avisa na hora de tomar.' : `${NOMES[q]} ainda não colocou nenhum remédio.`}</p>`}
+      ${!meu && (l.length || noite.length) ? cobra.length ? pedirLembrete(q, cobra) : `<p class="dica">Só ${NOMES[q]} marca aqui.</p>` : ''}${meu && !rs.length ? '<button class="botao" data-acao="novo-remedio">Colocar um remédio</button>' : ''}</section>
     ${rs.length ? `<section class="cartao">${cab('remedios', meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`, meu ? 'novo-remedio' : '', 'Novo remédio')}${vale.map(linhaRemedio).join('')}${fim.length ? `<p class="sub">Terminados</p>${fim.map(linhaRemedio).join('')}` : ''}${meu ? '<p class="dica fim">O aviso pode atrasar alguns minutos. Para remédio de horário rígido, use também o despertador do celular.</p>' : ''}</section>` : ''}`;
 };
 // Passou da hora e a outra não marcou: o botão. Antes disso, a tela diz quando ele aparece
@@ -54,13 +56,13 @@ function pedirLembrete(q, l) {
 function parteRemedios(depois) {
   const lados = [eu, outraDe(eu)], h = hoje(), vale = q => remediosDe(q).some(i => !i.dados.fim || i.dados.fim >= h);
   const lado = q => {
-    const meu = q === eu, l = dosesDo(q, h).filter(x => !x.antes), falta = l.filter(x => !x.feito), foi = l.filter(x => x.feito);
+    const meu = q === eu, l = [...dosesDaNoite(q), ...dosesDo(q, h).filter(x => !x.antes)], falta = l.filter(x => !x.feito), foi = l.filter(x => x.feito);
     return `<div role="group" aria-label="${meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`}">${falta.slice(0, 4).map(linhaDose).join('')}${falta.length > 4 ? `<p class="dica">e mais ${falta.length - 4}</p>` : ''}
       ${foi.length ? `<div class="linha"><span class="tomou" aria-hidden="true">${ic('check')}</span><span class="corpo">${falta.length ? `Já ${foi.length === 1 ? 'tomado' : 'tomados'}: ${foi.length} de ${l.length}` : 'Tudo tomado hoje'}${foi.map(x => `<small>${esc(x.r.nome)}, às ${x.feito.slice(11, 16)}</small>`).join('')}</span></div>` : ''}
       ${l.length ? '' : `<p class="vazio">${vale(q) ? 'Nenhum remédio para hoje.' : meu ? 'Você ainda não colocou remédios.' : `${NOMES[q]} ainda não colocou remédios.`}</p>`}${meu ? depois : falta.length ? pedirLembrete(q, l) : ''}</div>`;
   };
-  const conta = q => { const l = dosesDo(q, h).filter(x => !x.antes); return l.length ? `${l.filter(x => x.feito).length} de ${l.length}` : ''; }, a = conta(eu), b = conta(lados[1]), atraso = lados.some(q => dosesAtrasadas(q).length);
-  return { forte: atraso, resumo: a || b ? [a && `Você tomou ${a}`, b && `${NOMES[lados[1]]}, ${b}`].filter(Boolean).join('. ') : lados.some(vale) ? 'Nenhum para hoje' : 'Nenhum cadastrado',
+  const conta = q => { const l = dosesDo(q, h).filter(x => !x.antes); return l.length ? `${l.filter(x => x.feito).length} de ${l.length}` : ''; }, a = conta(eu), b = conta(lados[1]), [na, nb] = lados.map(q => dosesDaNoite(q).length), atraso = lados.some(q => dosesAtrasadas(q).length);
+  return { forte: atraso, resumo: na || nb ? `Falta o de ontem: ${[na && 'você', nb && NOMES[lados[1]]].filter(Boolean).join(' e ')}` : a || b ? [a && `Você tomou ${a}`, b && `${NOMES[lados[1]]}, ${b}`].filter(Boolean).join('. ') : lados.some(vale) ? 'Nenhum para hoje' : 'Nenhum cadastrado',
     corpo: `<div class="seg-abas" role="group" aria-label="De quem">${lados.map((q, k) => `<button data-acao="rem-lado" data-n="${k}" aria-pressed="${k === (v.remLado || 0)}">${k ? NOMES[q] : 'Meus'}</button>`).join('')}</div><div class="paginas" id="rem-lados">${lados.map(lado).join('')}</div>` };
 }
 document.addEventListener('scroll', e => { // o nome aceso acompanha o dedo
@@ -68,12 +70,12 @@ document.addEventListener('scroll', e => { // o nome aceso acompanha o dedo
   v.remLado = k; e.target.parentElement.querySelectorAll('[data-acao=rem-lado]').forEach((b, n) => b.setAttribute('aria-pressed', n === k));
 }, true);
 // Na tela inicial, dentro de "Hoje": só o que está na hora, o meu e, se passou meia hora, o que a outra não marcou
-const dosesAtrasadas = q => dosesDo(q, hoje()).filter(x => !x.feito && x.falta >= 30);
+const dosesAtrasadas = q => [...dosesDaNoite(q), ...dosesDo(q, hoje())].filter(x => !x.feito && x.falta >= 30);
 function linhaDoseHoje(x) {
-  const passou = !x.feito && x.falta >= 30, sub = x.feito ? quandoTomou(x) : `${esc(x.hora)}${passou ? ', passou da hora' : x.falta >= 0 ? ', está na hora' : ''}`;
+  const passou = !x.feito && x.falta >= 30, sub = x.feito ? quandoTomou(x) : `${esc(x.hora)}${x.ontem ? ' de ontem' : ''}${passou ? ', passou da hora' : x.falta >= 0 ? ', está na hora' : ''}`;
   return `<div class="linha dose ${x.feito ? 'feito' : ''}"><button class="marca" role="checkbox" aria-checked="${!!x.feito}" data-acao="tomei" data-id="${esc(x.i.id)}" data-dia="${x.d}" data-hora="${esc(x.hora)}"><span class="check">${x.feito ? ic('check') : ''}</span><span class="corpo">${esc(x.r.nome)}${x.r.dose ? `, ${esc(x.r.dose)}` : ''}<small class="${passou ? 'atraso' : ''}">${sub}</small></span></button><button class="ico" data-acao="rem-meus" aria-label="Ver meus remédios">${ic('remedios')}</button></div>`;
 }
-const avisoDela = l => `<div class="linha dela"><i class="risco ${outraDe(eu)}"></i><button class="corpo" data-acao="rem-outra">${NOMES[outraDe(eu)]} ainda não marcou o remédio<small>${l.map(x => `${esc(x.r.nome)}, ${esc(x.hora)}`).join(' · ')}</small></button><button class="botao leve" data-acao="lembrar-remedio">Lembrar</button></div>`;
+const avisoDela = l => `<div class="linha dela"><i class="risco ${outraDe(eu)}"></i><button class="corpo" data-acao="rem-outra">${NOMES[outraDe(eu)]} ainda não marcou o remédio<small>${l.map(x => `${esc(x.r.nome)}, ${esc(x.hora)}${x.ontem ? ' de ontem' : ''}`).join(' · ')}</small></button><button class="botao leve" data-acao="lembrar-remedio">Lembrar</button></div>`;
 const campoHora = h => `<div class="hora-rem"><input name="hora" type="time" required aria-label="Horário" value="${esc(h)}"><button type="button" class="ico" data-acao="tira-hora" aria-label="Tirar este horário">${ic('fechar')}</button></div>`;
 function formRemedio(id) {
   const r = itens[id]?.dados || { horas: ['08:00'], dias: [], inicio: hoje() }, todo = !r.dias?.length;

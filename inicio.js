@@ -7,26 +7,30 @@ const ocupadasEm = (l, q) => l.filter(x => ocupa(x) && (x.quem === q || x.quem =
 const livresNoDia = l => livres([...ocupadasEm(l, 'kelly'), ...ocupadasEm(l, 'isabella')].map(x => [x.ini, x.fim])).filter(([a, b]) => b - a >= 30);
 function fraseLivre(l) {
   const m = agoraMin(), r = livresNoDia(l).map(([a, b]) => [Math.max(a, m), b]).find(([a, b]) => b - a >= 30);
-  if (!l.some(ocupa)) return 'Dia sem horários marcados para as duas';
+  if (!l.some(ocupa)) return 'Nada marcado hoje para as duas';
   if (!r) return m >= DIA_FIM - 30 ? 'O dia já acabou' : 'Sem horário livre em comum até o fim do dia';
   if (r[0] === m) return r[1] === DIA_FIM ? 'Livres juntas pelo resto do dia' : `Livres juntas agora, até ${relogio(r[1])}`;
   return r[1] === DIA_FIM ? `Livres juntas a partir de ${relogio(r[0])}` : `Livres juntas das ${relogio(r[0])} às ${relogio(r[1])}`;
 }
 const tempo = n => n < 60 ? `${n} min` : `${Math.floor(n / 60)}h${n % 60 ? String(n % 60).padStart(2, '0') : ''}`;
 const proximoVao = l => { const m = agoraMin(); return livresNoDia(l).map(([a, b]) => [Math.max(a, m), b]).find(([a, b]) => b - a >= 30); };
-// Duas linhas que andam juntas: quando uma está ocupada, a linha dela se afasta; quando as duas estão livres, elas se encontram
+// O que vai escrito no meio do arco: a hora em destaque e, embaixo, o que ela é
+function textoLivre(l) {
+  const m = agoraMin(), r = proximoVao(l); if (!l.some(ocupa)) return ['Dia livre', 'nada marcado para as duas'];
+  if (!r) return m >= DIA_FIM - 30 ? ['O dia já acabou', ''] : ['Sem horário livre', 'em comum até o fim do dia'];
+  if (r[0] === m) return r[1] === DIA_FIM ? ['Livres juntas', 'pelo resto do dia'] : [`Até ${relogio(r[1])}`, `livres juntas agora, por ${tempo(r[1] - m)}`];
+  return [r[1] === DIA_FIM ? `A partir das ${relogio(r[0])}` : `${relogio(r[0])} às ${relogio(r[1])}`, `livres juntas, daqui a ${tempo(r[0] - m)}`];
+}
+// O dia é um arco, das 7h às 23h, e a bolinha anda por ele como o sol. Azul e vermelho: quem está ocupada; a luz do dia, do amanhecer ao entardecer: as duas livres, mais larga no próximo horário
 function faixaDoDia(l) {
-  const L = 320, x = m => (Math.min(DIA_FIM, Math.max(DIA_INI, m)) - DIA_INI) / (DIA_FIM - DIA_INI) * L, m = agoraMin(), ja = x(m), vao = proximoVao(l), n = v => +v.toFixed(1);
-  const trechos = q => l.filter(o => ocupa(o) && o.quem === q && o.fim > DIA_INI && o.ini < DIA_FIM).map(o => [x(o.ini), Math.max(x(o.fim), x(o.ini) + 10)]).sort((a, b) => a[0] - b[0]).reduce((r, [a, b]) => { const u = r.at(-1); if (u && a - u[1] < 9) u[1] = Math.max(u[1], b); else r.push([a, b]); return r; }, []);
-  const fio = (q, y, alto) => { // quem já está ocupada na ponta do dia começa (ou termina) afastada
-    const t = trechos(q), sobe = ([a, b]) => { const d = Math.min(9, (b - a) / 2); return a < 5 ? '' : `H${n(a - 4)}C${n(a + d / 2)} ${y} ${n(a + d / 2 - 3)} ${alto} ${n(a + d)} ${alto}`; }, desce = ([a, b]) => { const d = Math.min(9, (b - a) / 2); return b > L - 5 ? '' : `H${n(b - d)}C${n(b - d / 2 + 3)} ${alto} ${n(b - d / 2)} ${y} ${n(b + 4)} ${y}`; };
-    return `<path class="${q}" d="M0 ${t[0]?.[0] < 5 ? alto : y}${t.map(x => sobe(x) + desce(x)).join('')}H${L}"/>`;
-  };
-  const nomes = (q, y) => { let fim = -9; return trechos(q).map(([a, b]) => { const c = Math.min(L - 22, Math.max(22, (a + b) / 2)); if (c - 24 < fim) return ''; fim = c + 24; return `<text class="${q}" x="${n(c)}" y="${y}">${NOMES[q]}</text>`; }).join(''); };
-  const sub = vao && l.some(ocupa) ? `${tempo(vao[1] - vao[0])} para vocês${vao[0] > m ? `, daqui a ${tempo(vao[0] - m)}` : ''}` : '';
-  return `<button class="faixa" data-acao="ir-juntas" aria-label="${fraseLivre(l)}. ${sub ? `${sub}. ` : ''}Ver os horários das duas"><b>${fraseLivre(l)}</b>${sub ? `<span class="sub-livre">${sub}</span>` : ''}
-    <svg class="fios" viewBox="-7 0 ${L + 14} 70" aria-hidden="true">${fio('kelly', 32.5, 15)}${fio('isabella', 37.5, 55)}${vao ? `<rect class="vao" x="${n(x(vao[0]))}" y="28.5" width="${n(Math.max(16, x(vao[1]) - x(vao[0])))}" height="13" rx="6.5"/>` : ''}${l.filter(o => ocupa(o) && o.quem === 'casal' && o.fim > DIA_INI && o.ini < DIA_FIM).map(o => `<rect class="casal" x="${n(x(o.ini))}" y="29.5" width="${n(Math.max(14, x(o.fim) - x(o.ini)))}" height="11" rx="5.5"/>`).join('')}${m > DIA_INI && m < DIA_FIM ? `<rect class="antes" x="-7" y="0" width="${n(ja + 7)}" height="70"/><circle class="ja" cx="${n(ja)}" cy="35" r="7"/>` : ''}${nomes('kelly', 9)}${nomes('isabella', 69)}</svg>
-    <span class="horas">${[7, 11, 15, 19, 23].map(h => `<small>${h}h</small>`).join('')}</span></button>`;
+  const m = agoraMin(), tem = l.some(ocupa), vao = tem ? proximoVao(l) : m < DIA_FIM ? [Math.max(m, DIA_INI), DIA_FIM] : null, agora = m > DIA_INI && m < DIA_FIM, [grande, pequeno] = textoLivre(l);
+  const pt = (x, d) => { const a = Math.PI * (1 - (x - DIA_INI) / (DIA_FIM - DIA_INI)); return `${(160 + (134 + d) * Math.cos(a)).toFixed(1)} ${(122 - (108 + d) * Math.sin(a)).toFixed(1)}`; };
+  // a ponta arredondada passa do fim do traço: "folga" recua os minutos dela para o desenho acabar na hora certa
+  const arco = (c, a, b, d, folga) => { a = Math.max(a, DIA_INI); b = Math.min(b, DIA_FIM); if (b <= a) return ''; const f = Math.min(folga, (b - a) / 2 - .5), i = a + (a > DIA_INI ? f : 0), z = b - (b < DIA_FIM ? f : 0), r = `${134 + d} ${108 + d}`; return `<path class="${c}" d="M${pt(i, d)}A${r} 0 0 1 ${pt(z, d)}"/>`; };
+  const ocupado = (q, d) => ocupadasEm(l, q).map(x => [x.ini, x.fim]).sort((a, b) => a[0] - b[0]).reduce((r, [a, b]) => { const u = r.at(-1); if (u && a <= u[1] + 5) u[1] = Math.max(u[1], b); else r.push([a, b]); return r; }, []).map(([a, b]) => arco(`${q} foi`, a, Math.min(b, m), d, 5) + arco(q, Math.max(a, m), b, d, 5)).join('');
+  const outros = tem ? livresNoDia(l).filter(([a, b]) => b > m && !(vao && b === vao[1])).map(([a, b]) => arco('livre-depois', Math.max(a, m), b, 0, 7)).join('') : '';
+  return `<button class="faixa" data-acao="ir-juntas" aria-label="${fraseLivre(l)}. Ver os horários das duas"><svg class="arco" viewBox="0 0 320 146" aria-hidden="true"><defs><linearGradient id="sol" gradientUnits="userSpaceOnUse" x1="26" y1="0" x2="294" y2="0"><stop offset="0" stop-color="#ffedc7"/><stop offset=".5" stop-color="#ffd595"/><stop offset="1" stop-color="#f6ae7c"/></linearGradient></defs>${arco('chao', DIA_INI, DIA_FIM, 0, 0)}${outros}${vao ? arco('vao', vao[0], vao[1], 0, 14) : ''}${ocupado('kelly', 3.5)}${ocupado('isabella', -3.5)}${agora ? `<circle class="ja" cx="${pt(m, 0).split(' ')[0]}" cy="${pt(m, 0).split(' ')[1]}" r="9"/>` : ''}</svg>
+    <span class="arco-texto"><b>${grande}</b>${pequeno ? `<span>${pequeno}</span>` : ''}</span><span class="arco-pe"><small>7h</small>${tem ? '<small><i class="kelly"></i>Kelly</small><small><i class="isabella"></i>Isabella</small>' : ''}<small>23h</small></span></button>`;
 }
 const cabIr = (titulo, aba, acao, rotulo, ir = `data-aba="${aba}"`) => `<div class="cab"><h2><button ${ir}>${titulo}${ic('depois')}</button></h2>${acao ? `<button class="mais claro" data-acao="${acao}" aria-label="${rotulo}">${ic('mais')}</button>` : ''}</div>`;
 // Cada parte abre e fecha com um toque; fechada, mostra o resumo numa linha. O celular lembra o que ficou aberto

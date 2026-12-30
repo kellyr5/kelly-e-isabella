@@ -52,14 +52,27 @@ function pedirLembrete(q, l) {
   if (l.some(x => !x.feito && x.falta >= 0)) return `<button class="botao" data-acao="lembrar-remedio">Lembrar ${n}</button>`;
   return `<p class="dica">${prox ? `Se ${n} não marcar o das ${esc(prox.hora)}, o botão para lembrar aparece aqui.` : `${n} já tomou todos de hoje.`}</p>`;
 }
+// No início, os remédios do mesmo horário ficam numa linha só, e o toque marca todos eles
+const porHora = l => [...l.reduce((m, x) => m.set(x.d + x.hora, [...m.get(x.d + x.hora) || [], x]), new Map()).values()];
+function linhaHora(g, meu, lembrar) {
+  const [x] = g, passou = x.falta >= 30, estado = passou ? (meu ? 'passou da hora' : 'sem marcar') : x.falta >= 0 ? 'está na hora' : '';
+  const miolo = `<span class="hora-dose">${esc(x.hora)}</span><span class="corpo"><span class="nomes">${g.map(y => esc(y.r.nome)).join(', ')}</span><small>${[x.ontem && 'de ontem', g.length > 1 ? `${g.length} remédios` : esc(x.r.dose), estado && `<span class="${passou ? 'atraso' : ''}">${estado}</span>`].filter(Boolean).join(', ')}</small></span>`;
+  return `<div class="linha dose">${meu ? `<button class="marca" role="checkbox" aria-checked="false" data-acao="${g.length > 1 ? 'tomei-hora' : 'tomei'}" data-id="${esc(x.i.id)}" data-dia="${x.d}" data-hora="${esc(x.hora)}"><span class="check"></span>${miolo}</button>` : miolo}${lembrar ? '<button class="botao leve lembra" data-acao="lembrar-remedio">Lembrar</button>' : ''}</div>`;
+}
+// Cada lado tem a sua altura: sem isto, o menor ficaria com um vazio embaixo
+function alturaLados() { const p = $('#rem-lados'), l = p?.children[v.remLado || 0]; if (l?.offsetHeight) p.style.height = `${l.offsetHeight}px`; }
+addEventListener('resize', alturaLados);
 // Na tela inicial, antes do Mercado: os meus e os da outra lado a lado, trocando com o dedo ou pelos nomes
 function parteRemedios(depois) {
   const lados = [eu, outraDe(eu)], h = hoje(), vale = q => remediosDe(q).some(i => !i.dados.fim || i.dados.fim >= h);
   const lado = q => {
-    const meu = q === eu, l = [...dosesDaNoite(q), ...dosesDo(q, h).filter(x => !x.antes)], falta = l.filter(x => !x.feito), foi = l.filter(x => x.feito);
-    return `<div role="group" aria-label="${meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`}">${falta.slice(0, 4).map(linhaDose).join('')}${falta.length > 4 ? `<p class="dica">e mais ${falta.length - 4}</p>` : ''}
-      ${foi.length ? `<div class="linha"><span class="tomou" aria-hidden="true">${ic('check')}</span><span class="corpo">${falta.length ? `Já ${foi.length === 1 ? 'tomado' : 'tomados'}: ${foi.length} de ${l.length}` : 'Tudo tomado hoje'}${foi.map(x => `<small>${esc(x.r.nome)}, às ${x.feito.slice(11, 16)}</small>`).join('')}</span></div>` : ''}
-      ${l.length ? '' : `<p class="vazio">${vale(q) ? 'Nenhum remédio para hoje.' : meu ? 'Você ainda não colocou remédios.' : `${NOMES[q]} ainda não colocou remédios.`}</p>`}${meu ? depois : falta.length ? pedirLembrete(q, l) : ''}</div>`;
+    const meu = q === eu, l = [...dosesDaNoite(q), ...dosesDo(q, h).filter(x => !x.antes)], falta = porHora(l.filter(x => !x.feito)), foi = l.filter(x => x.feito);
+    const agora = falta.filter(g => g[0].falta >= 0), mostra = agora.length ? agora.slice(0, 3) : falta.slice(0, 1), horas = l => l.map(g => esc(g[0].hora)).join(', ').replace(/, (?=[^,]*$)/, ' e '), mais = horas(agora.slice(3)), seguem = horas(falta.slice(agora.length || 1));
+    const vezes = Object.entries(foi.reduce((o, x) => ((o[x.feito.slice(11, 16)] ||= []).push(esc(x.r.nome)), o), {})).map(([k, n]) => `${n.join(', ')} às ${k}`).join(' · ');
+    return `<div role="group" aria-label="${meu ? 'Meus remédios' : `Remédios de ${NOMES[q]}`}">${mostra.map((g, k) => linhaHora(g, meu, !meu && !k && g[0].falta >= 0)).join('')}
+      ${mais || seguem ? `<p class="dica">${[mais && `Também passou: ${mais}`, seguem && `Depois: ${seguem}`].filter(Boolean).join('. ')}</p>` : ''}
+      ${foi.length ? `<div class="linha ja-tomou"><span class="tomou" aria-hidden="true">${ic('check')}</span><span class="corpo"><small><b>${falta.length ? `${foi.length} de ${l.length}` : 'Tudo tomado'}</b> ${vezes}</small></span></div>` : ''}
+      ${l.length ? '' : `<p class="vazio">${vale(q) ? 'Nenhum remédio para hoje.' : meu ? 'Você ainda não colocou remédios.' : `${NOMES[q]} ainda não colocou remédios.`}</p>`}${meu ? depois : ''}</div>`;
   };
   const conta = q => { const l = dosesDo(q, h).filter(x => !x.antes); return l.length ? `${l.filter(x => x.feito).length} de ${l.length}` : ''; }, a = conta(eu), b = conta(lados[1]), [na, nb] = lados.map(q => dosesDaNoite(q).length), atraso = lados.some(q => dosesAtrasadas(q).length);
   return { forte: atraso, resumo: na || nb ? `Falta o de ontem: ${[na && 'você', nb && NOMES[lados[1]]].filter(Boolean).join(' e ')}` : a || b ? [a && `Você tomou ${a}`, b && `${NOMES[lados[1]]}, ${b}`].filter(Boolean).join('. ') : lados.some(vale) ? 'Nenhum para hoje' : 'Nenhum cadastrado',
@@ -67,7 +80,7 @@ function parteRemedios(depois) {
 }
 document.addEventListener('scroll', e => { // o nome aceso acompanha o dedo
   if (e.target.id !== 'rem-lados' || !e.target.clientWidth) return; const k = Math.round(e.target.scrollLeft / e.target.clientWidth); if (k === (v.remLado || 0)) return;
-  v.remLado = k; e.target.parentElement.querySelectorAll('[data-acao=rem-lado]').forEach((b, n) => b.setAttribute('aria-pressed', n === k));
+  v.remLado = k; e.target.parentElement.querySelectorAll('[data-acao=rem-lado]').forEach((b, n) => b.setAttribute('aria-pressed', n === k)); alturaLados();
 }, true);
 // Na tela inicial, dentro de "Hoje": só o que está na hora, o meu e, se passou meia hora, o que a outra não marcou
 const dosesAtrasadas = q => [...dosesDaNoite(q), ...dosesDo(q, hoje())].filter(x => !x.feito && x.falta >= 30);
@@ -112,6 +125,11 @@ Object.assign(ACOES, {
     const { id, dia, hora } = b.dataset, r = itens[id]?.dados; if (!r || r.quem !== eu) return; const f = { ...feitosDe(id, dia) }, k = `${dia}|${hora}`;
     if (f[k]) delete f[k]; else f[k] = momento();
     salvar('doses', { quem: eu, rem: id, privado: !!r.privado, feitos: f }, idDoses(id, dia)); if (!dosesDo(eu, dia).some(x => x.hora === hora && !x.feito)) fecharAvisos(`remedio-${hora}`); if (f[k]) avisar(`Marcado às ${f[k].slice(11, 16)}.`, { rotulo: 'Desfazer', fazer: () => { if (feitosDe(id, dia)[k]) ACOES.tomei(b); } });
+  },
+  'tomei-hora': b => {
+    const { dia, hora } = b.dataset, l = dosesDo(eu, dia).filter(x => x.hora === hora && !x.feito && !x.antes), k = `${dia}|${hora}`, em = momento(); if (!l.length) return;
+    const por = (x, sim) => { const f = { ...feitosDe(x.i.id, dia) }; if (sim) f[k] = em; else if (f[k] === em) delete f[k]; salvar('doses', { quem: eu, rem: x.i.id, privado: !!x.r.privado, feitos: f }, idDoses(x.i.id, dia)); };
+    l.forEach(x => por(x, true)); fecharAvisos(`remedio-${hora}`); avisar(`${l.length} remédios marcados às ${em.slice(11, 16)}.`, { rotulo: 'Desfazer', fazer: () => l.forEach(x => por(x, false)) });
   },
   'parar-remedio': b => { const i = itens[b.dataset.id], h = hoje(); salvar('remedio', { ...i.dados, fim: somaDias(h, -1), inicio: i.dados.inicio < h ? i.dados.inicio : somaDias(h, -1), mudou: h }, i.id); folha.close(); avisar('Pronto. O histórico continua guardado.'); },
   'apagar-remedio': b => { const id = b.dataset.id; if (!confirm('Apagar este remédio e tudo o que foi marcado nele? Não dá para desfazer.')) return; for (const m of mesesDe(id)) apagar(m.id); apagar(id); folha.close(); avisar('Apagado.'); },

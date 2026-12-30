@@ -284,7 +284,7 @@ let desenhar = function () {   // o extras.js acrescenta o mapa
   for (const [id, valor] of Object.entries(digitado)) { const e = document.getElementById(id); if (e) e.value = valor; }
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
   if (rolaCats && $('#cats')) $('#cats').scrollLeft = rolaCats;
-  if (v.remLado && $('#rem-lados')) $('#rem-lados').scrollLeft = v.remLado * $('#rem-lados').clientWidth;
+  if (v.remLado && $('#rem-lados')) $('#rem-lados').scrollLeft = v.remLado * $('#rem-lados').clientWidth; if ($('#rem-lados')) alturaLados();
   if (rolagem && $('#desliza')) $('#desliza').scrollLeft = rolagem;
   pintarAbas();
 };

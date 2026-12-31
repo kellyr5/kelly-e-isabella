@@ -150,7 +150,8 @@ function painelAvisos() {
   if (!NUVEM) return '';
   const b = !podeAvisar() ? `<p class="dica">${ehIphone ? 'No iPhone, instale o app na Tela de Início e abra pelo ícone (iOS 16.4 ou mais novo).' : 'Este navegador não aceita notificações.'}</p>`
     : avisosAqui ? '<p class="dica">Ligadas neste celular.</p><button class="botao leve" data-acao="avisos-teste">Enviar um teste</button><button class="botao leve" data-acao="avisos-off">Desligar neste celular</button>'
-      : '<p class="dica">Compromissos, contas, novidades da outra e chegada nos lugares.</p><button class="botao" data-acao="avisos-on">Ligar notificações</button>';
+      : Notification.permission === 'denied' ? '<p class="dica">O celular está bloqueando as notificações do app.</p><button class="botao" data-acao="avisos-ajuda">Como liberar</button>'
+        : '<p class="dica">Compromissos, contas, novidades da outra e chegada nos lugares.</p><button class="botao" data-acao="avisos-on">Ligar notificações</button>';
   const p = meusAvisos(), outra = NOMES[eu === 'kelly' ? 'isabella' : 'kelly'];
   return `${b}<p class="sub">O que você quer receber</p>${[['outra', `Compromissos de ${outra}`, 'Quando for marcado e nos avisos escolhidos nele. Os do casal sempre avisam.'], ['presenca', 'Presença nas aulas', 'No fim do dia, só se faltou marcar alguma.'], ['tarefas', 'Tarefas', 'De manhã, a lista do dia; com horário, 15 minutos antes.'], ['remedios', 'Meus remédios', 'Na hora de tomar e 30 minutos depois, se não marcou. Também quando for hora de comprar ou marcar médico.']].map(([k, n, d]) => `<label class="opcao"><input type="checkbox" name="aviso" value="${k}" ${p[k] ? 'checked' : ''}><span>${n}<small>${d}</small></span></label>`).join('')}<p class="dica fim">Vale para todos os seus aparelhos. ${outra} escolhe no outro celular.</p>`;
 }
